@@ -126,3 +126,24 @@ class TestMockBackend:
         acc_plain = sum(extract_answer(c.text) == p.answer for c in plain) / 32
         acc_seeded = sum(extract_answer(c.text) == p.answer for c in seeded) / 32
         assert acc_seeded > acc_plain
+
+
+def test_mock_verifier_signal_is_useful_but_not_oracular(problems):
+    """The mock's logprob must be a *fallible* verifier.
+
+    The first end-to-end run failed this: per-token noise averaged out over ~30
+    tokens, so mean logprob separated correct from incorrect almost perfectly
+    and best-of-N sat on the oracle ceiling at every N. A mock that hands the
+    verifier the answer cannot exercise any strategy that depends on the
+    verifier being wrong sometimes.
+    """
+    from ttc.analysis import roc_auc
+
+    backend = MockBackend(problems, seed=11)
+    scores, labels = [], []
+    for p in problems:
+        for c in backend.generate([GenRequest(p.question, 16)], temperature=0.8)[0]:
+            scores.append(c.mean_logprob)
+            labels.append(int(extract_answer(c.text) == p.answer))
+    auc = roc_auc(scores, labels)
+    assert 0.58 < auc < 0.82, f"mock logprob AUC {auc:.3f} outside a realistic band"

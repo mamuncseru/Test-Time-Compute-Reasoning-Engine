@@ -187,9 +187,18 @@ class MockBackend(LLMBackend):
 
         # Logprobs carry correctness signal, corrupted enough that a verifier
         # built on them is useful but far from an oracle.
+        #
+        # The quality offset is drawn **once per sample**, not once per token.
+        # Drawing it per token would make the mean over ~30 tokens concentrate
+        # by a factor of sqrt(30), and a logprob verifier would become an
+        # oracle — which is exactly what the first end-to-end run showed
+        # (best-of-N sat on the ceiling at every N). Within a real solution,
+        # token logprobs are strongly correlated because they share one latent
+        # quality; only the residual is independent.
         base = -0.25 if correct else -0.45
+        quality = rng.gauss(base, 0.30)
         n_tok = max(8, len(text) // 4)
-        logprobs = tuple(min(-0.01, rng.gauss(base, 0.30)) for _ in range(n_tok))
+        logprobs = tuple(min(-0.01, rng.gauss(quality, 0.12)) for _ in range(n_tok))
         return Completion(
             text=text,
             prompt_tokens=self.count_tokens(prompt),
