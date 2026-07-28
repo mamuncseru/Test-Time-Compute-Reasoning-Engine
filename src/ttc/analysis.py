@@ -43,6 +43,9 @@ class CurvePoint:
     accuracy: float
     mean_tokens: float
     coverage: float
+    #: Same spend priced in policy-token-equivalents, so a 7.6B verifier's
+    #: tokens are not counted as if they came from a 0.49B model.
+    mean_compute: float = 0.0
     #: Per-problem mean correctness over replicates, in pool order. The unit of
     #: resampling for the paired bootstrap.
     per_problem: list[float] = field(default_factory=list)
@@ -54,6 +57,7 @@ class CurvePoint:
             "n": self.n,
             "accuracy": self.accuracy,
             "mean_tokens": self.mean_tokens,
+            "mean_compute": self.mean_compute,
             "coverage": self.coverage,
             **self.extra,
         }
@@ -79,31 +83,40 @@ def curve(
     *,
     replicates: int = 16,
     seed: int = 0,
+    verifier_weight: float = 1.0,
 ) -> list[CurvePoint]:
-    """Evaluate one aggregator across a range of sample budgets."""
+    """Evaluate one aggregator across a range of sample budgets.
+
+    `verifier_weight` prices verifier tokens against policy tokens; see
+    `Aggregator.cost`. Raw and weighted costs are both carried on the result.
+    """
     points: list[CurvePoint] = []
     for n in budgets:
         per_problem: list[float] = []
         per_problem_tokens: list[float] = []
+        per_problem_compute: list[float] = []
         # A single sample is deterministic given the pool, so replicating it
         # only burns time; N >= 2 genuinely varies with the subset drawn.
         reps = 1 if n <= 1 else replicates
         for pool in pools:
             k = min(n, len(pool.samples))
-            correct, tokens = [], []
+            correct, tokens, compute = [], [], []
             for r in range(reps):
                 subset = _subset_rng(seed, pool.problem_id, n, r).sample(pool.samples, k)
                 decision = aggregator.aggregate(subset)
                 correct.append(float(decision.prediction == pool.gold))
-                tokens.append(float(aggregator.cost(subset)))
+                tokens.append(aggregator.cost(subset))
+                compute.append(aggregator.cost(subset, verifier_weight))
             per_problem.append(mean(correct))
             per_problem_tokens.append(mean(tokens))
+            per_problem_compute.append(mean(compute))
         points.append(
             CurvePoint(
                 strategy=aggregator.name,
                 n=n,
                 accuracy=mean(per_problem) if per_problem else 0.0,
                 mean_tokens=mean(per_problem_tokens) if per_problem_tokens else 0.0,
+                mean_compute=mean(per_problem_compute) if per_problem_compute else 0.0,
                 coverage=coverage_at_n(pools, n, seed, reps),
                 per_problem=per_problem,
             )

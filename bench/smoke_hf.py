@@ -107,6 +107,48 @@ def test_logprob_scoring(be, probs):
 
 
 @check
+def test_logprob_offsets_are_exact(be, probs):
+    """Chunked/batched scoring must equal a naive single-sequence computation.
+
+    The batched path right-pads, slices positions in chunks, and indexes the
+    continuation by an offset. An off-by-one there would shift every logprob by
+    one token and still return plausible-looking numbers.
+    """
+    import torch
+
+    prompt = be.render_chat(PROMPT.format(q=probs[0].question))
+    conts = ["Step 1: add 2 and 3 to get 5.\n#### 5", "The answer is 12.\n#### 12", "#### 7"]
+    got = be.score_logprobs(prompt, conts)
+
+    p_ids = be.tokenizer(prompt, add_special_tokens=False)["input_ids"]
+    for cont, mine in zip(conts, got):
+        c_ids = be.tokenizer(cont, add_special_tokens=False)["input_ids"]
+        ids = torch.tensor([p_ids + c_ids], device=be.device)
+        with torch.no_grad():
+            lg = be.model(input_ids=ids).logits.float()
+        ref = torch.log_softmax(lg[0, :-1], dim=-1)
+        want = [ref[len(p_ids) - 1 + k, c_ids[k]].item() for k in range(len(c_ids))]
+        assert len(mine) == len(want), f"length {len(mine)} vs {len(want)}"
+        worst = max(abs(a - b) for a, b in zip(mine, want))
+        assert worst < 2e-2, f"logprob mismatch up to {worst:.4f} for {cont!r}"
+    return f"batched scoring matches reference on {len(conts)} continuations"
+
+
+@check
+def test_scoring_survives_wide_batch(be, probs):
+    """The configuration that OOMed: 64 long continuations at once."""
+    p = probs[0]
+    prompt = be.render_chat(PROMPT.format(q=p.question))
+    out = be.generate([GenRequest(prompt, 64)], temperature=0.8, max_tokens=512)[0]
+    lps = be.score_logprobs(prompt, [c.text for c in out])
+    assert len(lps) == 64 and all(lps)
+    import torch
+
+    peak = torch.cuda.max_memory_allocated() / 2**30
+    return f"64 continuations scored, peak GPU {peak:.1f} GiB"
+
+
+@check
 def test_scoring_is_not_charged(be, probs):
     before = be.ledger.total_tokens
     prompt = be.render_chat(PROMPT.format(q=probs[0].question))

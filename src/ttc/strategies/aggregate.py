@@ -48,9 +48,21 @@ class Aggregator(ABC):
     @abstractmethod
     def aggregate(self, samples: Sequence[Sample]) -> Decision: ...
 
-    def cost(self, samples: Sequence[Sample]) -> int:
-        """Tokens chargeable for deciding from these samples."""
-        return sum(s.cost(self.verifier) for s in samples)
+    def cost(self, samples: Sequence[Sample], verifier_weight: float = 1.0) -> float:
+        """Tokens chargeable for deciding from these samples.
+
+        `verifier_weight` prices a verifier token relative to a policy token.
+        At 1.0 this counts raw tokens. Set to the parameter ratio (~15.4 for a
+        7.6B PRM judging a 0.49B policy) it counts FLOPs-equivalents instead,
+        which is the comparison that decides whether a big verifier is worth
+        running. Both are reported; neither alone is the whole truth, since raw
+        tokens track API billing while the weighted form tracks actual compute.
+        """
+        generation = sum(s.tokens for s in samples)
+        if not self.verifier:
+            return float(generation)
+        verification = sum(s.score_tokens.get(self.verifier, 0) for s in samples)
+        return float(generation + verifier_weight * verification)
 
 
 class FirstSample(Aggregator):

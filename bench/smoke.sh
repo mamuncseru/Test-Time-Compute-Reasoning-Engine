@@ -9,4 +9,5 @@
 #SBATCH --output=bench/smoke_%j.log
 set -euo pipefail
 export HF_HUB_OFFLINE=1 TOKENIZERS_PARALLELISM=false PYTHONPATH=src
+export PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True
 python3 bench/smoke_hf.py

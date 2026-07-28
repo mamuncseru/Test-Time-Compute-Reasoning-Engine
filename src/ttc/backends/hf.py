@@ -52,12 +52,19 @@ class HFBackend(LLMBackend):
         device: str = "cuda",
         dtype: torch.dtype = torch.bfloat16,
         max_batch: int = 256,
+        score_batch: int = 32,
+        score_chunk: int = 64,
     ):
         super().__init__(ledger)
         self.name = f"hf:{model_id}"
         self.model_id = model_id
         self.device = device
         self.max_batch = max_batch
+        # Scoring is far more memory-hungry per sequence than generation:
+        # generation holds a KV cache, scoring holds full-vocabulary logits for
+        # every position at once. Hence a separate, much smaller batch.
+        self.score_batch = score_batch
+        self.score_chunk = score_chunk
 
         path = resolve_model_path(model_id)
         self.tokenizer = AutoTokenizer.from_pretrained(path, padding_side="left")
@@ -214,27 +221,44 @@ class HFBackend(LLMBackend):
         tokens for free, so billing it would overstate the cost of any strategy
         that uses model confidence. The extra compute is an artifact of how this
         harness recovers it, not a cost of the method.
+
+        Memory is the whole difficulty. A full `log_softmax` over
+        [batch, positions, 152k vocab] in float32 is tens of GiB and OOMs an
+        A40 immediately, so the logprob of each *chosen* token is computed as
+        `logit - logsumexp(logits)` over short slices of positions. Nothing
+        larger than [score_batch, score_chunk, vocab] is ever materialised.
         """
         results: list[list[float]] = []
         prompt_ids = self.tokenizer(prompt, add_special_tokens=False)["input_ids"]
-        for start in range(0, len(continuations), self.max_batch):
-            chunk = continuations[start : start + self.max_batch]
+        pad = self.tokenizer.pad_token_id
+        for start in range(0, len(continuations), self.score_batch):
+            chunk = continuations[start : start + self.score_batch]
             rows = [
                 prompt_ids + self.tokenizer(c, add_special_tokens=False)["input_ids"] for c in chunk
             ]
             width = max(len(r) for r in rows)
-            pad = self.tokenizer.pad_token_id
-            batch = torch.tensor(
-                [[pad] * (width - len(r)) + r for r in rows], device=self.device
-            )
+            # Right-padded: causal attention means real tokens never attend to
+            # trailing pads, and it keeps each row's offsets easy to slice.
+            batch = torch.tensor([r + [pad] * (width - len(r)) for r in rows], device=self.device)
             mask = torch.tensor(
-                [[0] * (width - len(r)) + [1] * len(r) for r in rows], device=self.device
+                [[1] * len(r) + [0] * (width - len(r)) for r in rows], device=self.device
             )
             with torch.no_grad():
                 logits = self.model(input_ids=batch, attention_mask=mask).logits
-            logprobs = torch.log_softmax(logits[:, :-1].float(), dim=-1)
-            picked = logprobs.gather(2, batch[:, 1:].unsqueeze(-1)).squeeze(-1)
+                targets = batch[:, 1:]
+                picked = torch.empty(targets.shape, dtype=torch.float32, device=self.device)
+                for t0 in range(0, targets.shape[1], self.score_chunk):
+                    t1 = min(t0 + self.score_chunk, targets.shape[1])
+                    sl = logits[:, t0:t1].float()
+                    tgt = targets[:, t0:t1].unsqueeze(-1)
+                    picked[:, t0:t1] = sl.gather(2, tgt).squeeze(-1) - torch.logsumexp(sl, dim=-1)
+                    del sl
+                del logits
+
             for i, row in enumerate(rows):
                 n_cont = len(row) - len(prompt_ids)
-                results.append(picked[i, -n_cont:].tolist() if n_cont > 0 else [])
+                # Continuation token j sits at index len(prompt)+j, and its
+                # logprob is predicted from position len(prompt)+j-1.
+                lo = len(prompt_ids) - 1
+                results.append(picked[i, lo : lo + n_cont].tolist() if n_cont > 0 else [])
         return results

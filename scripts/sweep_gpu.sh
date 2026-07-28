@@ -9,6 +9,7 @@
 #SBATCH --output=runs/sweep_%j.log
 set -euo pipefail
 export HF_HUB_OFFLINE=1 TOKENIZERS_PARALLELISM=false PYTHONPATH=src
+export PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True
 nvidia-smi --query-gpu=name --format=csv,noheader
 python3 -m ttc sweep --backend hf --model "${MODEL:-Qwen/Qwen2.5-0.5B-Instruct}" \
   --split "${SPLIT:-test}" --n-problems "${NPROB:-250}" --n "${POOL_N:-64}" \

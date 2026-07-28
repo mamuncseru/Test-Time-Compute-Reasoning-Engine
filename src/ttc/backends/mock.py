@@ -102,6 +102,22 @@ class MockBackend(LLMBackend):
                 return self._by_question[q]
         return None
 
+    def prefix_is_good(self, prompt: str, problem: Problem | None = None) -> bool:
+        """Whether the partial solution in `prompt` is on a correct track.
+
+        This is the hidden ground truth of the simulated world: generation reads
+        it to decide how a continuation fares, and `MockPRM` reads it through a
+        noisy channel to produce a fallible verifier. Exposing it as one method
+        means the two cannot silently disagree about what a "good prefix" is —
+        which is the only reason beam search has anything to find here.
+        """
+        if "[GOOD]" in prompt:
+            return True
+        problem = problem or self._find_problem(prompt)
+        if problem is None:
+            return False
+        return _hash_rng("prefix", prompt).random() < self.difficulty(problem)
+
     # --- generation ------------------------------------------------------
     def generate(
         self,
@@ -165,8 +181,7 @@ class MockBackend(LLMBackend):
         # A prefix already in the prompt is assumed good, which lifts the odds
         # of finishing correctly — the signal beam search exists to exploit.
         if already:
-            prefix_ok = "[GOOD]" in prompt or _hash_rng("prefix", prompt).random() < p
-            p_eff = min(0.97, p_eff * 1.6) if prefix_ok else p_eff * 0.35
+            p_eff = min(0.97, p_eff * 1.6) if self.prefix_is_good(prompt, problem) else p_eff * 0.35
 
         correct = rng.random() < p_eff
         if correct:
