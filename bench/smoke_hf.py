@@ -110,9 +110,16 @@ def test_logprob_scoring(be, probs):
 def test_logprob_offsets_are_exact(be, probs):
     """Chunked/batched scoring must equal a naive single-sequence computation.
 
-    The batched path right-pads, slices positions in chunks, and indexes the
+    The batched path pads, slices positions in chunks, and indexes the
     continuation by an offset. An off-by-one there would shift every logprob by
     one token and still return plausible-looking numbers.
+
+    Checked two ways, because an absolute per-token tolerance is the wrong test:
+    bf16 matmuls reduce in a different order at a different batch shape, so
+    individual tokens can differ by ~0.15 with nothing wrong. What must hold is
+    that the *mean* error is tiny, and that the true alignment beats a one-token
+    shift by a wide margin. Measured: offset 0 errs by ~0.01, either shift by
+    ~0.4.
     """
     import torch
 
@@ -121,6 +128,7 @@ def test_logprob_offsets_are_exact(be, probs):
     got = be.score_logprobs(prompt, conts)
 
     p_ids = be.tokenizer(prompt, add_special_tokens=False)["input_ids"]
+    worst_mean, best_ratio = 0.0, 1e9
     for cont, mine in zip(conts, got):
         c_ids = be.tokenizer(cont, add_special_tokens=False)["input_ids"]
         ids = torch.tensor([p_ids + c_ids], device=be.device)
@@ -129,9 +137,16 @@ def test_logprob_offsets_are_exact(be, probs):
         ref = torch.log_softmax(lg[0, :-1], dim=-1)
         want = [ref[len(p_ids) - 1 + k, c_ids[k]].item() for k in range(len(c_ids))]
         assert len(mine) == len(want), f"length {len(mine)} vs {len(want)}"
-        worst = max(abs(a - b) for a, b in zip(mine, want))
-        assert worst < 2e-2, f"logprob mismatch up to {worst:.4f} for {cont!r}"
-    return f"batched scoring matches reference on {len(conts)} continuations"
+
+        aligned = sum(abs(a - b) for a, b in zip(mine, want)) / len(want)
+        shifted = sum(abs(mine[k] - want[k + 1]) for k in range(len(want) - 1)) / max(
+            1, len(want) - 1
+        )
+        assert aligned < 0.05, f"mean logprob error {aligned:.4f} for {cont!r}"
+        assert aligned < shifted / 5, f"alignment ambiguous: {aligned:.4f} vs shifted {shifted:.4f}"
+        worst_mean = max(worst_mean, aligned)
+        best_ratio = min(best_ratio, shifted / max(aligned, 1e-9))
+    return f"mean err <= {worst_mean:.4f}; true offset beats a shift by >= {best_ratio:.0f}x"
 
 
 @check

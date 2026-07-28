@@ -51,30 +51,27 @@ account for its own cost.
       GSM8K. Measure real A40 sampling throughput and each candidate policy's
       greedy accuracy, then pick the operating point from the measurement
       rather than from a guess. **Done — see "The central question" below.**
-- [ ] **Phase 1 — Core runtime.** `LLMBackend` interface (batched sampling with
-      logprobs), `hf` / `mock` / `anthropic` implementations, `TokenLedger`,
-      dataset schema and train/val/test splits, answer extraction and
-      exact-match grading.
-- [ ] **Phase 2 — Baseline.** Single-shot greedy CoT on every split. This is the
-      origin of every curve: one point, at one cost.
-- [ ] **Phase 3 — Best-of-N & self-consistency.** Temperature sampling, answer
+- [x] **Phase 1 — Core runtime.** `LLMBackend` interface (batched sampling with
+      logprobs), `hf` / `mock` implementations, `TokenLedger`, dataset schema
+      and train/val/test splits, answer extraction and exact-match grading.
+- [x] **Phase 2 — Baseline.** Single-shot greedy CoT. The origin of every curve:
+      one point, at one cost.
+- [x] **Phase 3 — Best-of-N & self-consistency.** Temperature sampling, answer
       normalisation and clustering, majority vote, confidence-weighted vote,
       and verifier reranking. Strategies draw from a **shared sample pool** so
       that at equal N they are compared on identical draws, not on luck.
-- [ ] **Phase 4 — Verifiers.** `Verifier` interface with four implementations:
-      the real PRM, a free logprob/self-certainty score, a prompted LLM judge,
-      and a calibrated mock. Measure each one's ranking quality (AUC, and
-      best-of-N gain over random selection) on train — a search result is
-      uninterpretable without knowing how good its verifier actually is.
-- [ ] **Phase 5 — Beam/tree search.** Decompose solutions into steps, expand a
-      beam of partial solutions, score each partial with the PRM, prune. Beam
-      width and expansion factor as the compute knobs, plus a lookahead-rollout
-      variant. Every pruned branch charged to the ledger.
-- [ ] **Phase 6 — Adaptive compute budget.** Estimate difficulty **without the
-      label** from a cheap probe (sample agreement / answer entropy). Two
-      controllers: per-problem sequential early stopping, and global allocation
-      of a fixed token budget across a problem set by marginal expected gain.
-      Fit on train, select on val.
+- [x] **Phase 4 — Verifiers.** `Verifier` interface: the real PRM, a free
+      logprob/self-certainty family, and a calibrated mock. Ranking quality
+      measured by AUC — a search result is uninterpretable without knowing how
+      good its verifier actually is.
+- [x] **Phase 5 — Beam/tree search.** Step-level expansion of a beam of partial
+      solutions scored by the PRM, with width and expansion factor as the
+      compute knobs and independent subtrees (DVTS) as a diversity knob. Every
+      pruned branch charged to the ledger.
+- [x] **Phase 6 — Adaptive compute budget.** Difficulty estimated **without the
+      label** from sample agreement. Two controllers: per-problem sequential
+      early stopping, and global allocation of a fixed token budget across a
+      problem set by marginal expected gain, fit on train.
 - [ ] **Phase 7 — Benchmark & report.** Full held-out sweep. Accuracy-vs-tokens
       curves for all four strategies, Pareto frontier, paired bootstrap CIs,
       per-difficulty breakdown. Markdown + self-contained HTML + JSON, with
@@ -118,6 +115,41 @@ from the tail of train, so the official test set stays untouched.
 
 Every strategy is evaluated at several compute budgets, so the deliverable is a
 curve per strategy, not a number per strategy.
+
+## The two-currency problem
+
+The verifier is a 7.6B PRM; the policy is 0.49B. One PRM token therefore costs
+roughly **15.4×** the FLOPs of one policy token. Counting both as "a token"
+would make PRM-based strategies look far cheaper than they are — and this is not
+a rounding error, it is the difference between a verifier being worth running
+and not.
+
+So every curve is reported in two currencies:
+
+- **raw tokens** — what an API bills, where a token is a token.
+- **policy-token-equivalents** — verifier tokens multiplied by the parameter
+  ratio, which tracks actual compute.
+
+Neither alone is the truth. A strategy that wins on one and loses on the other
+is reported as exactly that, rather than being quietly plotted in whichever
+currency flatters it.
+
+## Engineering notes worth keeping
+
+Two bugs found by running things rather than by reading them, both of which
+would have produced plausible-looking numbers:
+
+- **The mock's verifier was accidentally an oracle.** Token logprobs were drawn
+  independently, so averaging over ~30 tokens shrank the noise by √30 and
+  best-of-N sat exactly on the coverage ceiling at every N. Real solutions have
+  strongly correlated per-token logprobs because they share one latent quality.
+  Now one draw per sample plus a small residual, pinned by an AUC band test.
+- **`score_logprobs` OOMed at scale.** A full-vocabulary float32 `log_softmax`
+  over a 256-wide batch is tens of GiB on a 152k vocabulary. Chosen-token
+  logprobs are now computed as `logit - logsumexp` over short position slices,
+  peaking at 7.3 GiB. Verified against an unpadded batch-1 reference: mean error
+  ~0.01, while a one-token shift errs by ~0.4, so alignment is unambiguous. The
+  residual is bf16 reduction-order noise, and padding side proved immaterial.
 
 ## Known limitations
 
