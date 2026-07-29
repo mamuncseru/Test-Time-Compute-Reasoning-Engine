@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import json
+from pathlib import Path
 
 from .dataset import load_gsm8k
 from .runner import DEFAULT_BUDGETS, run_sweep, summarize
@@ -43,10 +44,120 @@ def main(argv: list[str] | None = None) -> int:
     sh = sub.add_parser("show", help="print the summary table for a finished run")
     sh.add_argument("path")
 
+    bl = sub.add_parser("baseline", help="greedy single-shot accuracy — the honest baseline")
+    bl.add_argument("--model", default="Qwen/Qwen2.5-0.5B-Instruct")
+    bl.add_argument("--split", default="test")
+    bl.add_argument("--n-problems", type=int, default=250)
+    bl.add_argument("--out", required=True)
+
+    pr = sub.add_parser("prm", help="score a cached pool with the process reward model")
+    pr.add_argument("--pool", required=True)
+    pr.add_argument("--max-batch", type=int, default=16)
+    pr.add_argument("--out", default="runs/prm_meta.json")
+
+    bm = sub.add_parser("beam", help="verifier-guided tree search")
+    bm.add_argument("--split", default="test")
+    bm.add_argument("--n-problems", type=int, default=250)
+    bm.add_argument("--width", type=int, default=4)
+    bm.add_argument("--expand", type=int, default=4)
+    bm.add_argument("--subtrees", type=int, default=1)
+    bm.add_argument("--max-depth", type=int, default=10)
+    bm.add_argument("--batch-problems", type=int, default=32)
+    bm.add_argument("--model", default="Qwen/Qwen2.5-0.5B-Instruct")
+    bm.add_argument("--out", required=True)
+
+    ad = sub.add_parser("adaptive", help="difficulty-keyed budget allocation")
+    ad.add_argument("--train-pool", required=True)
+    ad.add_argument("--test-pool", required=True)
+    ad.add_argument("--out", required=True)
+
+    rp = sub.add_parser("report", help="render markdown + self-contained HTML")
+    rp.add_argument("--results", default="runs/benchmark.json")
+    rp.add_argument("--out-dir", default="runs")
+
+    asm = sub.add_parser("assemble", help="combine artifacts into the final results JSON")
+    asm.add_argument("--pool", required=True)
+    asm.add_argument("--baseline", action="append", default=[])
+    asm.add_argument("--beam", default=None)
+    asm.add_argument("--adaptive", default=None)
+    asm.add_argument("--out", default="runs/benchmark.json")
+    asm.add_argument("--verifier-weight", type=float, default=15.4)
+
     args = ap.parse_args(argv)
 
     if args.command == "show":
         print(summarize(json.loads(open(args.path).read())))
+        return 0
+
+    if args.command == "baseline":
+        from .bench import load_problems, measure_greedy
+
+        res = measure_greedy(args.model, load_problems(args.split, args.n_problems))
+        Path(args.out).parent.mkdir(parents=True, exist_ok=True)
+        Path(args.out).write_text(json.dumps(res, indent=2))
+        print(
+            f"[baseline] {res['model']} acc={res['accuracy']:.4f} "
+            f"tokens={res['mean_tokens']:.0f} truncated={res['truncation_rate']:.1%} "
+            f"({res['wall_seconds']}s) -> {args.out}"
+        )
+        return 0
+
+    if args.command == "prm":
+        from .bench import score_with_prm
+
+        meta = score_with_prm(args.pool, max_batch=args.max_batch)
+        Path(args.out).parent.mkdir(parents=True, exist_ok=True)
+        Path(args.out).write_text(json.dumps(meta, indent=2))
+        print(f"[prm] {meta['prm_tokens']:,} tokens in {meta['wall_seconds']}s")
+        for name, auc in meta["auc"].items():
+            print(f"[prm] AUC {name:<12} {auc:.4f}")
+        return 0
+
+    if args.command == "beam":
+        from .bench import load_problems
+        from .run_beam import run_beam
+
+        run_beam(
+            model=args.model, split=args.split, n_problems=args.n_problems,
+            width=args.width, expand=args.expand, subtrees=args.subtrees,
+            max_depth=args.max_depth, batch_problems=args.batch_problems, out=args.out,
+        )
+        return 0
+
+    if args.command == "adaptive":
+        from .bench import run_adaptive
+
+        res = run_adaptive(args.train_pool, args.test_pool)
+        Path(args.out).parent.mkdir(parents=True, exist_ok=True)
+        Path(args.out).write_text(json.dumps(res, indent=2))
+        print(f"[adaptive] gain buckets {[round(g, 4) for g in res['gain_model']['buckets']]}")
+        for pt in res["sequential"]:
+            print(f"[adaptive] seq t={pt['threshold']:.2f} acc={pt['accuracy']:.4f} "
+                  f"tok={pt['mean_tokens']:.0f} meanN={pt['mean_n']:.1f}")
+        for pt in res["global"]:
+            print(f"[adaptive] glob b={pt['budget']:.0f} acc={pt['accuracy']:.4f} "
+                  f"tok={pt['mean_tokens']:.0f} meanN={pt['mean_n']:.1f}")
+        return 0
+
+    if args.command == "report":
+        from .report import write_report
+
+        payload = json.loads(Path(args.results).read_text())
+        paths = write_report(payload, args.out_dir)
+        for k, v in paths.items():
+            print(f"[report] {k}: {v}")
+        return 0
+
+    if args.command == "assemble":
+        from .bench import assemble
+
+        payload = assemble(
+            args.pool, baseline_files=args.baseline, beam_file=args.beam,
+            adaptive_file=args.adaptive, out_file=args.out,
+            verifier_weight=args.verifier_weight,
+        )
+        print(f"[assemble] {len(payload['curves'])} curve points, "
+              f"{len(payload.get('baselines', []))} baselines")
         return 0
 
     counts = {"train": 500, "val": 300, "test": 250}

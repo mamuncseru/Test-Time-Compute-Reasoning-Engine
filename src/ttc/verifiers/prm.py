@@ -49,6 +49,26 @@ COMPUTE_RATIO = {
 _STEP_RE = re.compile(r"^\s*Step\s*\d+\s*:", re.M)
 
 
+def _patch_cache_compat() -> None:
+    """Restore `DynamicCache.get_usable_length`, dropped in transformers 4.57.
+
+    Qwen2.5-Math-PRM-7B ships its own modelling code via `trust_remote_code`,
+    written against an older API whose attention layers call this method. We
+    also pass `use_cache=False` everywhere — a reward model does one forward
+    pass and generates nothing, so a KV cache is pure waste — but the shim stays
+    because the remote code constructs a cache on some paths regardless.
+
+    The original returned the usable cached length, which for an unbounded
+    DynamicCache is just its current sequence length.
+    """
+    from transformers.cache_utils import DynamicCache
+
+    if not hasattr(DynamicCache, "get_usable_length"):
+        DynamicCache.get_usable_length = (
+            lambda self, new_seq_length=0, layer_idx=0: self.get_seq_length(layer_idx)
+        )
+
+
 def split_steps(text: str, max_steps: int = 20) -> list[str]:
     """Break a solution into reasoning steps.
 
@@ -111,6 +131,8 @@ class PRMVerifier(Verifier):
 
         from ..backends.hf import resolve_model_path
 
+        _patch_cache_compat()
+
         self.how = how
         self.name = name or ("prm" if how == "min" else f"prm_{how}")
         self.device = device
@@ -158,7 +180,9 @@ class PRMVerifier(Verifier):
 
             with torch.no_grad():
                 logits = self.model(
-                    input_ids=enc["input_ids"], attention_mask=enc["attention_mask"]
+                    input_ids=enc["input_ids"],
+                    attention_mask=enc["attention_mask"],
+                    use_cache=False,
                 )[0]
             probs = torch.softmax(logits.float(), dim=-1)[..., 1]  # P(step correct)
             mask = enc["input_ids"] == self.sep_id
