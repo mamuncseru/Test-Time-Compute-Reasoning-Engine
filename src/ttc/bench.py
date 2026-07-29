@@ -160,6 +160,18 @@ def assemble(
     verifier_weight: float = 15.4,
 ) -> dict:
     pools = load_pool(pool_file)
+
+    # The free verifiers are (re)applied here rather than read from disk. They
+    # derive entirely from `mean_logprob`, which the pool already carries, and
+    # cost nothing to recompute — whereas the PRM's scores are expensive and are
+    # persisted back into the pool by the `prm` stage. Without this, a pool
+    # written before any verifier ran has no `scores` at all and every
+    # verifier-based strategy is silently dropped from the report.
+    from .verifiers.logprob import LengthPenalizedVerifier, LogprobVerifier
+
+    for v in (LogprobVerifier("mean"), LogprobVerifier("sum"), LengthPenalizedVerifier()):
+        v.score_pools(pools)
+
     baselines = [json.loads(Path(f).read_text()) for f in baseline_files]
     policy = baselines[0] if baselines else None
 
