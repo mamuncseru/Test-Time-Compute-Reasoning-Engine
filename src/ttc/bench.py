@@ -261,8 +261,16 @@ def assemble(
 
 
 def load_problems(split: str = "test", n: int = 250) -> list[Problem]:
+    """The single way this project selects problems for a split.
+
+    Every entry point must route through here. It used to size the split as
+    `max(default, n)` while the CLI used `n` directly, so asking for 200 train
+    problems two different ways returned two different sets of 200 — and the
+    pool cache key, which hashes problem ids, then pointed at a file that did
+    not exist. Same nominal request, different data.
+    """
     counts = {"train": 500, "val": 300, "test": 250}
-    counts[split] = max(counts[split], n)
+    counts[split] = n
     splits = load_gsm8k("data", n_train=counts["train"], n_val=counts["val"], n_test=counts["test"])
     return splits[split][:n]
 

@@ -6,7 +6,6 @@ import argparse
 import json
 from pathlib import Path
 
-from .dataset import load_gsm8k
 from .runner import DEFAULT_BUDGETS, run_sweep, summarize
 
 
@@ -176,10 +175,11 @@ def main(argv: list[str] | None = None) -> int:
               f"{len(payload.get('baselines', []))} baselines")
         return 0
 
-    counts = {"train": 500, "val": 300, "test": 250}
-    counts[args.split] = args.n_problems
-    splits = load_gsm8k("data", n_train=counts["train"], n_val=counts["val"], n_test=counts["test"])
-    problems = splits[args.split][: args.n_problems]
+    # Routed through bench.load_problems so every entry point selects the same
+    # problems for the same split; they diverged once and broke the pool cache.
+    from .bench import load_problems
+
+    problems = load_problems(args.split, args.n_problems)
 
     backend = _backend(args.backend, problems, args.model, args.max_batch)
     tag = args.tag or f"{args.backend}_{args.split}_n{args.n}"

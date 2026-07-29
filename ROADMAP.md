@@ -153,7 +153,35 @@ would have produced plausible-looking numbers:
 
 ## Known limitations
 
-*(Populated as phases land — this section is written from results, not hopes.)*
+Written from results, not hopes. The first one is the most important and is not
+a detail.
+
+- **The comparison against a larger model runs in one direction only.** The
+  headline is "0.5B plus search vs 1.5B answering once". The 1.5B model was
+  never given a search budget of its own, and it obviously would improve if it
+  were. So this establishes that search can *substitute* for parameters at a
+  fixed budget — not that it is competitive with a larger model that is also
+  allowed to search. Every honest reading of the headline needs that clause.
+- **One dataset, one policy, one seed.** GSM8K only; Qwen2.5-0.5B-Instruct only;
+  the sample pool was drawn once at seed 0. Grade-school arithmetic is the
+  friendliest possible case for majority voting, because answers are short
+  integers that cluster exactly. On a task with free-form answers,
+  self-consistency would need an equivalence model and would likely lose ground.
+- **12.8% of sampled solutions hit the 512-token cap** without finishing. Those
+  grade as wrong, so some of the measured headroom is a length limit rather than
+  a reasoning failure.
+- **Beam search's configuration was chosen, not swept.** Width 4 × expand 4 at
+  depth 8 with 80-token steps is one point in a space that deserved a sweep;
+  the budget went to making the four strategies comparable instead. Its numbers
+  should be read as "this configuration", not "beam search".
+- **The verifier is far larger than the policy**, so PRM-based strategies look
+  very different in the two cost currencies — cheap in raw tokens, extremely
+  expensive in compute-equivalents. Which currency matters depends on whether
+  you are paying an API bill or running the hardware.
+- **The adaptive controller reuses a pool drawn at a fixed budget.** Replaying a
+  64-sample pool in random order faithfully simulates sequential drawing, but it
+  cannot capture a controller that would change *temperature* or *prompt* in
+  response to difficulty — only how many samples it takes.
 
 ## Layout
 
