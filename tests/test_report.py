@@ -125,3 +125,39 @@ def test_write_report(tmp_path):
 
     paths = write_report(payload(), tmp_path)
     assert all(v.exists() and v.stat().st_size > 500 for v in paths.values())
+
+
+class TestBeamAndAdaptiveSections:
+    def _with_beam(self):
+        p = payload()
+        p["beam"] = {
+            "strategy": "beam[w4xe4]", "accuracy": 0.38,
+            "mean_tokens": 38000.0, "mean_tokens_naive": 67000.0,
+            "mean_gen_tokens": 4100.0, "mean_verifier_tokens": 33700.0,
+            "unfinished": 0.05,
+        }
+        return p
+
+    def test_beam_appears_in_findings_and_table(self):
+        p = self._with_beam()
+        assert "Beam search" in " ".join(findings(p))
+        assert "beam[w4xe4]" in render_markdown(p)
+
+    def test_beam_reports_both_currencies(self):
+        """The 8x gap between cached and uncached must not be hidden."""
+        md = render_markdown(self._with_beam())
+        assert "38000" in md and "67000" in md
+
+    def test_adaptive_chart_absent_without_data(self):
+        from ttc.report import _adaptive_chart
+        assert _adaptive_chart(payload()) == ""
+
+    def test_adaptive_chart_renders_with_data(self):
+        from ttc.report import _adaptive_chart
+        p = payload()
+        p["adaptive"] = {"sequential": [
+            {"threshold": 0.6, "accuracy": 0.42, "mean_tokens": 2600.0, "mean_n": 6.0},
+            {"threshold": 0.9, "accuracy": 0.51, "mean_tokens": 9000.0, "mean_n": 20.0},
+        ]}
+        svg = _adaptive_chart(p)
+        assert "<svg" in svg and "Adaptive stopping" in svg and "Fixed budget" in svg
