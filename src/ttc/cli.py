@@ -67,6 +67,10 @@ def main(argv: list[str] | None = None) -> int:
     bm.add_argument("--model", default="Qwen/Qwen2.5-0.5B-Instruct")
     bm.add_argument("--out", required=True)
 
+    tn = sub.add_parser("tune", help="choose WeightedVote's temperature on the train pool")
+    tn.add_argument("--train-pool", required=True)
+    tn.add_argument("--out", default="runs/tuning.json")
+
     ad = sub.add_parser("adaptive", help="difficulty-keyed budget allocation")
     ad.add_argument("--train-pool", required=True)
     ad.add_argument("--test-pool", required=True)
@@ -83,6 +87,7 @@ def main(argv: list[str] | None = None) -> int:
     asm.add_argument("--adaptive", default=None)
     asm.add_argument("--out", default="runs/benchmark.json")
     asm.add_argument("--verifier-weight", type=float, default=15.4)
+    asm.add_argument("--tuning", default=None)
 
     args = ap.parse_args(argv)
 
@@ -126,6 +131,15 @@ def main(argv: list[str] | None = None) -> int:
         )
         return 0
 
+    if args.command == "tune":
+        from .bench import tune_weighted_vote
+
+        res = tune_weighted_vote(args.train_pool)
+        Path(args.out).parent.mkdir(parents=True, exist_ok=True)
+        Path(args.out).write_text(json.dumps(res, indent=2))
+        print(f"[tune] chosen {res['chosen']} -> {args.out}")
+        return 0
+
     if args.command == "adaptive":
         from .bench import run_adaptive
 
@@ -156,7 +170,7 @@ def main(argv: list[str] | None = None) -> int:
         payload = assemble(
             args.pool, baseline_files=args.baseline, beam_file=args.beam,
             adaptive_file=args.adaptive, out_file=args.out,
-            verifier_weight=args.verifier_weight,
+            verifier_weight=args.verifier_weight, tuning_file=args.tuning,
         )
         print(f"[assemble] {len(payload['curves'])} curve points, "
               f"{len(payload.get('baselines', []))} baselines")

@@ -120,6 +120,7 @@ def build_curves(
     replicates: int = 16,
     seed: int = 0,
     verifier_weight: float = 15.4,
+    vote_temperatures: dict[str, float] | None = None,
 ) -> list[dict]:
     """Every strategy x every budget, in both cost currencies.
 
@@ -134,7 +135,8 @@ def build_curves(
         if v not in present:
             print(f"[curves] skipping {v!r}: no scores in pool", flush=True)
             continue
-        strategies += [BestOfN(v), WeightedVote(v)]
+        t = (vote_temperatures or {}).get(v, 1.0)
+        strategies += [BestOfN(v), WeightedVote(v, temperature=t)]
 
     out: list[dict] = []
     for strat in strategies:
@@ -158,6 +160,7 @@ def assemble(
     replicates: int = 16,
     seed: int = 0,
     verifier_weight: float = 15.4,
+    tuning_file: str | Path | None = None,
 ) -> dict:
     pools = load_pool(pool_file)
 
@@ -175,8 +178,10 @@ def assemble(
     baselines = [json.loads(Path(f).read_text()) for f in baseline_files]
     policy = baselines[0] if baselines else None
 
+    tuning = json.loads(Path(tuning_file).read_text()) if tuning_file and Path(tuning_file).exists() else {}
     curves = build_curves(
-        pools, replicates=replicates, seed=seed, verifier_weight=verifier_weight
+        pools, replicates=replicates, seed=seed, verifier_weight=verifier_weight,
+        vote_temperatures=tuning.get("chosen"),
     )
     from .analysis import CurvePoint
 
@@ -231,6 +236,7 @@ def assemble(
         "verifier_weight": verifier_weight,
         "baselines": baselines,
         "verifier_ablation": sorted(ablation, key=lambda r: -r["auc"]),
+        "vote_tuning": tuning.get("chosen", {}),
         "truncation_rate": sum(s.truncated for p in pools for s in p.samples)
         / max(1, sum(len(p.samples) for p in pools)),
         "auc": {
@@ -307,3 +313,55 @@ def run_adaptive(
             test, budgets, gain, max_n=max_n, replicates=replicates, seed=seed
         ),
     }
+
+
+# --- stage: tune -------------------------------------------------------------
+def tune_weighted_vote(
+    train_pool_file: str | Path,
+    *,
+    verifiers: Sequence[str] = ("logprob", "prm"),
+    temperatures: Sequence[float] = (0.02, 0.05, 0.1, 0.2, 0.4, 0.8, 1.0, 2.0),
+    n: int = 64,
+    replicates: int = 8,
+    seed: int = 0,
+) -> dict:
+    """Choose WeightedVote's softmax temperature on **train**, never on test.
+
+    This exists because the default of 1.0 is not scale-free, and the two
+    verifiers live on wildly different scales. PRM scores are probabilities in
+    [0, 1]; softmax at T=1 over that range produces weights spanning only ~1.1x,
+    so weighted voting silently collapses into plain majority voting. Log-probs
+    sit around -0.3 and are even more compressed.
+
+    Reporting a method whose one hyperparameter is misconfigured would be
+    reporting a bug as a finding, and tuning it on the held-out split would be
+    the other kind of dishonesty. So it is fitted here, on train.
+    """
+    from .verifiers.logprob import LengthPenalizedVerifier, LogprobVerifier
+
+    pools = load_pool(train_pool_file)
+    for v in (LogprobVerifier("mean"), LogprobVerifier("sum"), LengthPenalizedVerifier()):
+        v.score_pools(pools)
+
+    present = {name for p in pools for s in p.samples[:1] for name in s.scores}
+    chosen: dict[str, float] = {}
+    trace: dict[str, list] = {}
+    for verifier in verifiers:
+        if verifier not in present:
+            continue
+        rows = []
+        for t in temperatures:
+            pts = curve(
+                pools, WeightedVote(verifier, temperature=t), [n],
+                replicates=replicates, seed=seed,
+            )
+            rows.append({"temperature": t, "accuracy": pts[0].accuracy})
+        best = max(rows, key=lambda r: r["accuracy"])
+        chosen[verifier] = best["temperature"]
+        trace[verifier] = rows
+        print(
+            f"[tune] {verifier}: T={best['temperature']} acc={best['accuracy']:.4f} "
+            f"(default T=1.0 acc={[r for r in rows if r['temperature'] == 1.0][0]['accuracy']:.4f})",
+            flush=True,
+        )
+    return {"chosen": chosen, "trace": trace, "n_train_pools": len(pools), "n": n}
