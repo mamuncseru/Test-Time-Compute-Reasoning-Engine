@@ -1,0 +1,78 @@
+{
+  "chosen": {
+    "logprob": 0.1,
+    "prm": 0.02
+  },
+  "trace": {
+    "logprob": [
+      {
+        "temperature": 0.02,
+        "accuracy": 0.615
+      },
+      {
+        "temperature": 0.05,
+        "accuracy": 0.66
+      },
+      {
+        "temperature": 0.1,
+        "accuracy": 0.685
+      },
+      {
+        "temperature": 0.2,
+        "accuracy": 0.68
+      },
+      {
+        "temperature": 0.4,
+        "accuracy": 0.67
+      },
+      {
+        "temperature": 0.8,
+        "accuracy": 0.66
+      },
+      {
+        "temperature": 1.0,
+        "accuracy": 0.66
+      },
+      {
+        "temperature": 2.0,
+        "accuracy": 0.655
+      }
+    ],
+    "prm": [
+      {
+        "temperature": 0.02,
+        "accuracy": 0.865
+      },
+      {
+        "temperature": 0.05,
+        "accuracy": 0.865
+      },
+      {
+        "temperature": 0.1,
+        "accuracy": 0.855
+      },
+      {
+        "temperature": 0.2,
+        "accuracy": 0.84
+      },
+      {
+        "temperature": 0.4,
+        "accuracy": 0.81
+      },
+      {
+        "temperature": 0.8,
+        "accuracy": 0.765
+      },
+      {
+        "temperature": 1.0,
+        "accuracy": 0.745
+      },
+      {
+        "temperature": 2.0,
+        "accuracy": 0.715
+      }
+    ]
+  },
+  "n_train_pools": 200,
+  "n": 64
+}

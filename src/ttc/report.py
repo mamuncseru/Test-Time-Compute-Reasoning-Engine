@@ -168,21 +168,53 @@ def findings(payload: dict) -> list[str]:
 
     ad = payload.get("adaptive")
     if ad and ad.get("sequential"):
-        fixed = {c["n"]: c for c in curves if c["strategy"] == "self_consistency"}
-        for pt in ad["sequential"]:
-            near = [f for f in fixed.values() if f["mean_tokens"] <= pt["mean_tokens"]]
-            if near:
-                rival = max(near, key=lambda c: c["accuracy"])
-                if pt["accuracy"] > rival["accuracy"]:
-                    out.append(
-                        f"**Adaptive allocation buys accuracy at equal spend.** "
-                        f"Sequential stopping at threshold {pt['threshold']:.2f} reaches "
-                        f"{_fmt(pt['accuracy'])} for {_tok(pt['mean_tokens'])} tokens, "
-                        f"against {_fmt(rival['accuracy'])} for fixed-budget voting at "
-                        f"{_tok(rival['mean_tokens'])} — the same tokens, spent where "
-                        f"the vote was actually close."
-                    )
-                    break
+        # The honest comparison is by *cost at matched accuracy*, not by
+        # accuracy at loosely-matched cost. For each adaptive point, find the
+        # cheapest fixed budget that does at least as well; if the adaptive one
+        # is cheaper, that difference is the saving. An earlier version compared
+        # against the best fixed point costing no more, and called a 16k-vs-10.7k
+        # comparison "the same tokens" — which it plainly was not.
+        fixed = [c for c in curves if c["strategy"] == "self_consistency"]
+        best_saving = None
+        for pt in ad["sequential"] + ad.get("global", []):
+            rivals = [f for f in fixed if f["accuracy"] >= pt["accuracy"] - 1e-9]
+            if not rivals:
+                continue
+            rival = min(rivals, key=lambda c: c["mean_tokens"])
+            saving = 1.0 - pt["mean_tokens"] / max(rival["mean_tokens"], 1e-9)
+            if saving > 0 and (best_saving is None or saving > best_saving[0]):
+                best_saving = (saving, pt, rival)
+        if best_saving:
+            saving, pt, rival = best_saving
+            knob = (
+                f"threshold {pt['threshold']:.2f}" if "threshold" in pt
+                else f"budget {pt['budget']:.0f}"
+            )
+            out.append(
+                f"**Adaptive allocation reaches the same accuracy for "
+                f"{saving:.0%} fewer tokens.** Difficulty-keyed stopping at {knob} "
+                f"reaches {_fmt(pt['accuracy'])} for {_tok(pt['mean_tokens'])} tokens; "
+                f"the cheapest flat budget that matches it spends "
+                f"{_tok(rival['mean_tokens'])} (N={rival['n']}). The saving comes from "
+                f"not re-sampling problems whose vote was already decided."
+            )
+        else:
+            out.append(
+                "**Adaptive allocation did not beat a flat budget here.** No "
+                "difficulty-keyed setting reached a fixed-budget accuracy for fewer "
+                "tokens, so on this dataset the probe's cost was not repaid."
+            )
+        buckets = (ad.get("gain_model") or {}).get("buckets") or []
+        if buckets:
+            best_b = max(range(len(buckets)), key=lambda i: buckets[i])
+            out.append(
+                "The gain model is **not monotone in difficulty**: measured gain per "
+                "bucket of probe agreement is "
+                + ", ".join(f"{b:+.3f}" for b in buckets)
+                + f". Both ends are worth nothing — a problem the model always gets "
+                f"wrong is as poor an investment as one it always gets right — and the "
+                f"return concentrates in bucket {best_b}, where the vote is contested."
+            )
 
     trunc = payload.get("truncation_rate")
     if trunc:

@@ -72,10 +72,67 @@ account for its own cost.
       label** from sample agreement. Two controllers: per-problem sequential
       early stopping, and global allocation of a fixed token budget across a
       problem set by marginal expected gain, fit on train.
-- [ ] **Phase 7 — Benchmark & report.** Full held-out sweep. Accuracy-vs-tokens
+- [x] **Phase 7 — Benchmark & report.** Full held-out sweep. Accuracy-vs-tokens
       curves for all four strategies, Pareto frontier, paired bootstrap CIs,
-      per-difficulty breakdown. Markdown + self-contained HTML + JSON, with
-      findings *derived from* the numbers.
+      verifier ablation. Markdown + self-contained HTML + JSON, with findings
+      *derived from* the numbers. See [runs/report.md](runs/report.md).
+
+## Results
+
+Held-out GSM8K subset, 250 problems, read once. Policy Qwen2.5-0.5B-Instruct,
+verifier Qwen2.5-Math-PRM-7B. `compute` prices verifier tokens at 15.4x.
+
+| Strategy | Accuracy | Tokens | Compute-eq |
+| --- | --- | --- | --- |
+| Qwen2.5-0.5B greedy (baseline) | 0.424 | 428 | 428 |
+| Best-of-N, logprob, N=64 | 0.476 | 21,358 | 21,358 |
+| Beam search, w4×e4, depth 8 | 0.536 | 21,139 | 281,729 |
+| Self-consistency, N=64 | 0.560 | 21,358 | 21,358 |
+| Weighted vote, logprob, N=64 | 0.588 | 21,358 | 21,358 |
+| **Qwen2.5-1.5B greedy (3× params)** | **0.672** | **397** | **397** |
+| Best-of-N, PRM, N=16 | 0.680 | 12,655 | 116,666 |
+| **Best-of-N, PRM, N=64** | **0.792** | 50,250 | 466,294 |
+| *Coverage ceiling at N=64* | *0.908* | — | — |
+
+**+0.368 over the greedy baseline**, paired bootstrap 95% CI [+0.304, +0.432],
+p < 0.0001 over 250 held-out problems.
+
+### What the numbers say
+
+**Search substitutes for parameters, expensively.** A 0.5B model with a PRM and
+16 samples (0.680) edges past a 3× larger model answering once (0.672) — for 32×
+the tokens and 294× the compute. The substitution is real; the exchange rate is
+terrible. Read with the first limitation below, which is not optional.
+
+**The bottleneck is the verifier, not the sampler.** At N=64 a correct solution
+is in the pool for 90.8% of problems, and the best rule recovers 79.2%. Every
+strategy is competing for that 11.6-point residual, and the free verifier leaves
+43 points of it on the table (0.476 vs 0.908).
+
+**Whether to trust a verifier's top pick depends on how good it is.** With the
+free logprob verifier (AUC 0.768), weighted voting beats best-of-N by 11 points
+(0.588 vs 0.476) — the vote protects against verifier error. With the PRM (AUC
+0.954) the tuned vote temperature collapses to 0.02, i.e. near-argmax, and the
+two methods converge exactly (0.792 both). A good verifier should simply be
+believed; a weak one should be outvoted.
+
+**Ranking quality does not perfectly predict selection quality.** `prm_prod` has
+the best AUC (0.959) but `prm_min` gives the better top-1 accuracy (0.792 vs
+0.780), which is why both columns are reported.
+
+**Beam search is dominated.** At 0.536 for 21.1k tokens it is beaten by plain
+self-consistency at the same price (0.560), and comprehensively by best-of-N with
+the same PRM at *half* the cost (0.680 at 12.7k). Its verifier spend — 18.1k of
+its 21.1k tokens — goes on scoring partial solutions that are then discarded.
+Spending the same verifier on complete solutions buys far more. See the
+limitation on its configuration before generalising this.
+
+**Adaptive allocation is the cheapest real win.** Difficulty-keyed stopping
+reaches a fixed budget's accuracy for **55% fewer tokens**, because it stops
+sampling problems whose vote is already decided. The fitted gain model is
+non-monotone in difficulty — per-bucket gains `+0.000, +0.316, +0.110, +0.010,
++0.000` — so a problem the model always gets wrong is as poor an investment as
+one it always gets right.
 
 ## The central question
 

@@ -8,7 +8,7 @@ reported as **accuracy vs. tokens-spent** curves.
 
 See [ROADMAP.md](ROADMAP.md) for the plan and what has landed.
 
-## The question
+## The question, and the answer
 
 A 0.5B model answers 42% of GSM8K correctly. A 1.5B model — 3× the parameters —
 answers 67%. So:
@@ -16,8 +16,40 @@ answers 67%. So:
 > **Can Qwen2.5-0.5B plus test-time compute beat Qwen2.5-1.5B answering once —
 > and at what token price?**
 
-Both are plotted in the same units, so the answer is a fact about the curves
-rather than a matter of framing. Results: [runs/report.md](runs/report.md).
+**Yes, and the price is the point.** Held-out subset, 250 problems, read once:
+
+| Strategy | Accuracy | Tokens | Compute-eq |
+| --- | --- | --- | --- |
+| Qwen2.5-0.5B greedy | 0.424 | 428 | 428 |
+| Beam search, w4×e4 | 0.536 | 21,139 | 281,729 |
+| Self-consistency, N=64 | 0.560 | 21,358 | 21,358 |
+| Weighted vote (logprob), N=64 | 0.588 | 21,358 | 21,358 |
+| **Qwen2.5-1.5B greedy** | **0.672** | **397** | **397** |
+| Best-of-N (PRM), N=16 | 0.680 | 12,655 | 116,666 |
+| **Best-of-N (PRM), N=64** | **0.792** | 50,250 | 466,294 |
+| *Coverage ceiling, N=64* | *0.908* | — | — |
+
+**+0.368 over greedy**, paired bootstrap 95% CI [+0.304, +0.432], p < 0.0001.
+
+Search does substitute for parameters — at **32× the tokens and 294× the
+compute**. If the larger model is available, use it. The full report, with
+curves and the derivation of every claim: [runs/report.md](runs/report.md).
+
+Four things the curves show that a single number would hide:
+
+- **The bottleneck is the verifier, not the sampler.** A correct solution is in
+  the pool for 90.8% of problems; the best rule recovers 79.2%. The free
+  verifier leaves 43 of those points on the table.
+- **Trust a good verifier, outvote a weak one.** With the free logprob signal
+  (AUC 0.768) weighted voting beats best-of-N by 11 points; with the PRM (AUC
+  0.954) the tuned vote temperature collapses to near-argmax and the two
+  converge exactly.
+- **Beam search is dominated** — beaten by plain voting at the same price and by
+  best-of-N with the same PRM at half of it. 18.1k of its 21.1k tokens go on
+  scoring partial solutions that are then thrown away.
+- **Adaptive allocation reaches a flat budget's accuracy for 55% fewer tokens**,
+  and the fitted gain model is non-monotone: problems the model always gets
+  wrong are as poor an investment as ones it always gets right.
 
 ## Why the token axis is the whole point
 
@@ -72,7 +104,7 @@ interpretable:
 pip install -r requirements.txt
 ./scripts/fetch_data.sh          # GSM8K train + test
 export PYTHONPATH=src
-pytest tests/ -q                 # 132 tests, no GPU or network needed
+pytest tests/ -q                 # 137 tests, no GPU or network needed
 ```
 
 The engine runs on a deterministic offline `mock` backend or the real `hf` one:
@@ -101,8 +133,11 @@ nodes have no egress, so models must be pre-fetched on the login node).
 | --- | --- |
 | Sample pool, 250 problems × 64 samples | ~44 min, 7.2M tokens |
 | PRM scoring of 16,000 solutions | ~25 min, ~7M tokens |
-| Beam search, width 4 × expand 4 | ~1 h |
+| Beam search, width 4 × expand 4 | ~21 min |
 | Greedy baselines (both models) | ~2 min |
+| Train pool + PRM + tuning + adaptive | ~55 min |
+
+Total ~2.5 h across four A40s run in parallel, inside the 3-hour budget.
 
 ## Layout
 
