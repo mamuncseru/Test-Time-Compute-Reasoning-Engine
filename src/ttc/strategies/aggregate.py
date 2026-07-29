@@ -48,17 +48,33 @@ class Aggregator(ABC):
     @abstractmethod
     def aggregate(self, samples: Sequence[Sample]) -> Decision: ...
 
-    def cost(self, samples: Sequence[Sample], verifier_weight: float = 1.0) -> float:
+    def cost(
+        self,
+        samples: Sequence[Sample],
+        verifier_weight: float = 1.0,
+        share_prefix: bool = True,
+    ) -> float:
         """Tokens chargeable for deciding from these samples.
 
         `verifier_weight` prices a verifier token relative to a policy token.
         At 1.0 this counts raw tokens. Set to the parameter ratio (~15.4 for a
         7.6B PRM judging a 0.49B policy) it counts FLOPs-equivalents instead,
-        which is the comparison that decides whether a big verifier is worth
-        running. Both are reported; neither alone is the whole truth, since raw
-        tokens track API billing while the weighted form tracks actual compute.
+        which decides whether a big verifier is worth running at all.
+
+        `share_prefix` decides whether N samples of one prompt pay for that
+        prompt once or N times. Once is the default, because every serving stack
+        that exposes an `n` parameter computes the prompt's KV cache a single
+        time and shares it across the samples. Charging it N times measures how
+        the requests happened to be packaged rather than anything about the
+        strategy — and it penalises tree search enormously, since beam search
+        re-sends a growing prefix on every expansion. Both figures are reported;
+        this one is what a competent implementation actually pays.
         """
-        generation = sum(s.tokens for s in samples)
+        if share_prefix and samples:
+            # Every sample in a pool continues the same prompt, so one copy.
+            generation = samples[0].prompt_tokens + sum(s.completion_tokens for s in samples)
+        else:
+            generation = sum(s.tokens for s in samples)
         if not self.verifier:
             return float(generation)
         verification = sum(s.score_tokens.get(self.verifier, 0) for s in samples)

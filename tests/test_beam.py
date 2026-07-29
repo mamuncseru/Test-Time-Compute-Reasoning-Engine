@@ -57,12 +57,27 @@ class TestMechanics:
 
 class TestAccounting:
     def test_charges_pruned_branches(self, problems):
-        """The defining cost of beam search: W*E generated, W kept."""
+        """The defining cost of beam search: W*E generated, W kept.
+
+        The naive figure must reconcile with the ledger, which bills every
+        request as issued. Nothing generated may go unbilled.
+        """
         backend, bs = make(problems, width=4, expand=4, depth=4)
         out = bs.solve(problems[:4])
-        charged = sum(o.gen_tokens for o in out)
-        # Every generated token must appear in someone's bill.
-        assert charged >= backend.ledger.by_stage()["policy"]["total"] * 0.99
+        naive = sum(o.gen_tokens_naive for o in out)
+        assert naive >= backend.ledger.by_stage()["policy"]["total"] * 0.99
+
+    def test_prefix_caching_is_cheaper_than_reissuing(self, problems):
+        """The two accounting models must differ, and in the right direction.
+
+        Beam search re-sends a growing prefix on every expansion, so charging it
+        per expansion overstates what a prefix-caching server pays. Both numbers
+        are reported; neither may silently become the other.
+        """
+        _, bs = make(problems, width=4, expand=4, depth=4)
+        for o in bs.solve(problems[:4]):
+            assert o.gen_tokens < o.gen_tokens_naive
+            assert o.gen_tokens >= o.gen_completion_tokens
 
     def test_verifier_tokens_are_separate_and_nonzero(self, problems):
         _, bs = make(problems, width=4, expand=2)

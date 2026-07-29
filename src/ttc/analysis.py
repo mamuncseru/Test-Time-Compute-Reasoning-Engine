@@ -46,6 +46,9 @@ class CurvePoint:
     #: Same spend priced in policy-token-equivalents, so a 7.6B verifier's
     #: tokens are not counted as if they came from a 0.49B model.
     mean_compute: float = 0.0
+    #: Cost if the shared prompt were re-processed for every sample, i.e. what
+    #: an API without prompt caching bills. Reported alongside, never instead.
+    mean_tokens_naive: float = 0.0
     #: Per-problem mean correctness over replicates, in pool order. The unit of
     #: resampling for the paired bootstrap.
     per_problem: list[float] = field(default_factory=list)
@@ -57,6 +60,7 @@ class CurvePoint:
             "n": self.n,
             "accuracy": self.accuracy,
             "mean_tokens": self.mean_tokens,
+            "mean_tokens_naive": self.mean_tokens_naive,
             "mean_compute": self.mean_compute,
             "coverage": self.coverage,
             **self.extra,
@@ -95,21 +99,24 @@ def curve(
         per_problem: list[float] = []
         per_problem_tokens: list[float] = []
         per_problem_compute: list[float] = []
+        per_problem_naive: list[float] = []
         # A single sample is deterministic given the pool, so replicating it
         # only burns time; N >= 2 genuinely varies with the subset drawn.
         reps = 1 if n <= 1 else replicates
         for pool in pools:
             k = min(n, len(pool.samples))
-            correct, tokens, compute = [], [], []
+            correct, tokens, compute, naive = [], [], [], []
             for r in range(reps):
                 subset = _subset_rng(seed, pool.problem_id, n, r).sample(pool.samples, k)
                 decision = aggregator.aggregate(subset)
                 correct.append(float(decision.prediction == pool.gold))
                 tokens.append(aggregator.cost(subset))
                 compute.append(aggregator.cost(subset, verifier_weight))
+                naive.append(aggregator.cost(subset, 1.0, share_prefix=False))
             per_problem.append(mean(correct))
             per_problem_tokens.append(mean(tokens))
             per_problem_compute.append(mean(compute))
+            per_problem_naive.append(mean(naive))
         points.append(
             CurvePoint(
                 strategy=aggregator.name,
@@ -117,6 +124,7 @@ def curve(
                 accuracy=mean(per_problem) if per_problem else 0.0,
                 mean_tokens=mean(per_problem_tokens) if per_problem_tokens else 0.0,
                 mean_compute=mean(per_problem_compute) if per_problem_compute else 0.0,
+                mean_tokens_naive=mean(per_problem_naive) if per_problem_naive else 0.0,
                 coverage=coverage_at_n(pools, n, seed, reps),
                 per_problem=per_problem,
             )

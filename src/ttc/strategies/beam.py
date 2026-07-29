@@ -51,17 +51,43 @@ class Beam:
 
 @dataclass
 class BeamOutcome:
+    """One problem's result, with generation split by kind.
+
+    Prompt and completion tokens are kept apart because beam search is the one
+    strategy where the split changes the answer. Every expansion re-sends the
+    prompt plus the accumulated prefix, so a naive charge counts that prefix
+    once per expansion — measured at ~88% of beam's generation cost here. A
+    server with prefix caching processes each prefix once, which is what
+    `gen_tokens` reports; `gen_tokens_naive` keeps the uncached figure so the
+    difference stays visible rather than assumed away.
+    """
+
     problem_id: str
     prediction: str | None
     correct: bool
-    gen_tokens: int         # includes every pruned branch
+    gen_prompt_tokens: int      # prefix re-processing, as issued
+    gen_completion_tokens: int  # includes every pruned branch
+    initial_prompt_tokens: int
     verifier_tokens: int
     depth: int
     n_finished: int
 
     @property
+    def gen_tokens(self) -> int:
+        """Generation cost under prefix caching: the prompt once, plus output."""
+        return self.initial_prompt_tokens + self.gen_completion_tokens
+
+    @property
+    def gen_tokens_naive(self) -> int:
+        return self.gen_prompt_tokens + self.gen_completion_tokens
+
+    @property
     def tokens(self) -> int:
         return self.gen_tokens + self.verifier_tokens
+
+    @property
+    def tokens_naive(self) -> int:
+        return self.gen_tokens_naive + self.verifier_tokens
 
     def compute(self, verifier_weight: float) -> float:
         return self.gen_tokens + verifier_weight * self.verifier_tokens
@@ -70,6 +96,8 @@ class BeamOutcome:
         return {
             "problem_id": self.problem_id, "prediction": self.prediction,
             "correct": self.correct, "gen_tokens": self.gen_tokens,
+            "gen_tokens_naive": self.gen_tokens_naive,
+            "gen_completion_tokens": self.gen_completion_tokens,
             "verifier_tokens": self.verifier_tokens, "depth": self.depth,
             "n_finished": self.n_finished,
         }
@@ -128,7 +156,11 @@ class BeamSearch:
         beams: dict[str, list[Beam]] = {
             p.id: [Beam(subtree=i) for i in range(self.n_subtrees)] for p in problems
         }
-        gen_spent: dict[str, int] = {p.id: 0 for p in problems}
+        gen_prompt: dict[str, int] = {p.id: 0 for p in problems}
+        gen_completion: dict[str, int] = {p.id: 0 for p in problems}
+        initial_prompt: dict[str, int] = {
+            p.id: self.backend.count_tokens(prompts[p.id]) for p in problems
+        }
         ver_spent: dict[str, int] = {p.id: 0 for p in problems}
         depth_reached: dict[str, int] = {p.id: 0 for p in problems}
 
@@ -155,7 +187,8 @@ class BeamSearch:
             score_owner: list[tuple[str, Beam]] = []
             for (pid, parent), comps in zip(slots, groups):
                 for c in comps:
-                    gen_spent[pid] += c.prompt_tokens + c.completion_tokens
+                    gen_prompt[pid] += c.prompt_tokens
+                    gen_completion[pid] += c.completion_tokens
                     step = c.text.strip()
                     if not step:
                         # An empty step cannot advance the chain; treat the beam
@@ -213,7 +246,9 @@ class BeamSearch:
                     problem_id=p.id,
                     prediction=pred,
                     correct=pred == p.answer,
-                    gen_tokens=gen_spent[p.id],
+                    gen_prompt_tokens=gen_prompt[p.id],
+                    gen_completion_tokens=gen_completion[p.id],
+                    initial_prompt_tokens=initial_prompt[p.id],
                     verifier_tokens=int(ver_spent[p.id]),
                     depth=depth_reached[p.id],
                     n_finished=sum(1 for b in bs if b.finished),

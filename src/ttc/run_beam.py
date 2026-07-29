@@ -61,6 +61,7 @@ def run_beam(
         print(
             f"[beam] {done}/{len(problems)} acc={acc:.3f} "
             f"gen={sum(o.gen_tokens for o in outcomes):,} "
+            f"unfin={sum(o.n_finished == 0 for o in outcomes)} "
             f"ver={sum(o.verifier_tokens for o in outcomes):,} "
             f"{el:.0f}s eta {el / done * (len(problems) - done):.0f}s",
             flush=True,
@@ -75,8 +76,10 @@ def run_beam(
         "width": width, "expand": expand, "subtrees": subtrees, "max_depth": max_depth,
         "accuracy": sum(o.correct for o in outcomes) / n,
         "mean_gen_tokens": sum(o.gen_tokens for o in outcomes) / n,
+        "mean_gen_tokens_naive": sum(o.gen_tokens_naive for o in outcomes) / n,
         "mean_verifier_tokens": sum(o.verifier_tokens for o in outcomes) / n,
         "mean_tokens": sum(o.tokens for o in outcomes) / n,
+        "mean_tokens_naive": sum(o.tokens_naive for o in outcomes) / n,
         "mean_depth": sum(o.depth for o in outcomes) / n,
         "unfinished": sum(o.n_finished == 0 for o in outcomes) / n,
         "wall_seconds": round(time.time() - t0, 1),
