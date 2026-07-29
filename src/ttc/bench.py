@@ -244,7 +244,10 @@ def run_adaptive(
     test_pool_file: str | Path,
     *,
     thresholds: Sequence[float] = (0.50, 0.60, 0.70, 0.80, 0.90, 1.00),
-    budget_multiples: Sequence[int] = (2, 4, 8, 16, 32),
+    # Never below `probe_n`: the probe is charged, so a budget smaller than the
+    # probe's own cost is unsatisfiable by construction and would only produce a
+    # point that overshoots its stated budget.
+    budget_multiples: Sequence[int] = (4, 6, 8, 12, 16, 24, 32, 48),
     probe_n: int = 4,
     max_n: int = 64,
     replicates: int = 8,
