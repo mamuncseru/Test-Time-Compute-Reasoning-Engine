@@ -222,29 +222,34 @@ def render_markdown(payload: dict) -> str:
 
     L.append("## Accuracy vs. tokens\n")
     L.append(
-        "`compute` prices verifier tokens in policy-token-equivalents "
+        "`tokens` charges a shared prompt **once**, as any server with prefix caching "
+        "does; `uncached` is what an API without prompt caching would bill. "
+        "`compute-eq` prices verifier tokens in policy-token-equivalents "
         f"(x{payload.get('verifier_weight', 1)}), since the PRM is 15x the policy's size. "
         "`ceiling` is the fraction of problems where *some* sample in the budget is "
         "correct — the bound every selection rule is chasing.\n"
     )
-    L.append("| Strategy | N | Accuracy | Tokens | Compute-eq | Ceiling |")
-    L.append("| --- | --- | --- | --- | --- | --- |")
+    L.append("| Strategy | N | Accuracy | Tokens | Uncached | Compute-eq | Ceiling |")
+    L.append("| --- | --- | --- | --- | --- | --- | --- |")
     if policy:
         L.append(
             f"| _greedy baseline_ | 1 | {_fmt(policy['accuracy'])} | "
-            f"{policy['mean_tokens']:.0f} | {policy['mean_tokens']:.0f} | — |"
+            f"{policy['mean_tokens']:.0f} | {policy['mean_tokens']:.0f} | "
+            f"{policy['mean_tokens']:.0f} | — |"
         )
     for s in _series(payload):
         for c in s["points"]:
             L.append(
                 f"| {s['label']} | {c['n']} | {_fmt(c['accuracy'])} | "
-                f"{c['mean_tokens']:.0f} | {c['mean_compute']:.0f} | {_fmt(c['coverage'])} |"
+                f"{c['mean_tokens']:.0f} | {c.get('mean_tokens_naive', 0):.0f} | "
+                f"{c['mean_compute']:.0f} | {_fmt(c['coverage'])} |"
             )
     if payload.get("beam"):
         b = payload["beam"]
         L.append(
             f"| Beam search `{b['strategy']}` | — | {_fmt(b['accuracy'])} | "
-            f"{b['mean_tokens']:.0f} | — | — |"
+            f"{b['mean_tokens']:.0f} | {b.get('mean_tokens_naive', 0):.0f} | "
+            f"{b['mean_gen_tokens'] + payload.get('verifier_weight', 1) * b['mean_verifier_tokens']:.0f} | — |"
         )
     L.append("")
 
@@ -511,21 +516,25 @@ def render_html(payload: dict) -> str:
         rows.append(
             f'<tr class="baseline-row"><td>greedy baseline</td><td>1</td>'
             f"<td>{_fmt(policy['accuracy'])}</td><td>{policy['mean_tokens']:.0f}</td>"
-            f"<td>{policy['mean_tokens']:.0f}</td><td>—</td></tr>"
+            f"<td>{policy['mean_tokens']:.0f}</td><td>{policy['mean_tokens']:.0f}</td>"
+            f"<td>—</td></tr>"
         )
     for s in _series(payload):
         for c in s["points"]:
             rows.append(
                 f'<tr><td><span class="swatch s{s["slot"]}"></span>{html.escape(s["label"])}</td>'
                 f"<td>{c['n']}</td><td>{_fmt(c['accuracy'])}</td>"
-                f"<td>{c['mean_tokens']:.0f}</td><td>{c['mean_compute']:.0f}</td>"
+                f"<td>{c['mean_tokens']:.0f}</td>"
+                f"<td>{c.get('mean_tokens_naive', 0):.0f}</td>"
+                f"<td>{c['mean_compute']:.0f}</td>"
                 f"<td>{_fmt(c['coverage'])}</td></tr>"
             )
     if payload.get("beam"):
         b = payload["beam"]
         rows.append(
             f"<tr><td>Beam search <code>{html.escape(b['strategy'])}</code></td><td>—</td>"
-            f"<td>{_fmt(b['accuracy'])}</td><td>{b['mean_tokens']:.0f}</td><td>—</td><td>—</td></tr>"
+            f"<td>{_fmt(b['accuracy'])}</td><td>{b['mean_tokens']:.0f}</td>"
+            f"<td>{b.get('mean_tokens_naive', 0):.0f}</td><td>—</td><td>—</td></tr>"
         )
 
     abl_rows = "".join(
@@ -648,7 +657,7 @@ Policy <code>Qwen2.5-0.5B-Instruct</code>, verifier <code>Qwen2.5-Math-PRM-7B</c
 <h2>All measurements</h2>
 <div class="tbl-scroll"><table>
 <thead><tr><th>Strategy</th><th>N</th><th>Accuracy</th><th>Tokens</th>
-<th>Compute-eq</th><th>Ceiling</th></tr></thead>
+<th>Uncached</th><th>Compute-eq</th><th>Ceiling</th></tr></thead>
 <tbody>{''.join(rows)}</tbody></table></div>
 
 {_adaptive_chart(payload)}
