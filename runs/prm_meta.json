@@ -1,0 +1,12 @@
+{
+  "pool_file": "runs/pools/pool_a5d5a7b006205aa7.jsonl",
+  "prm_tokens": 7230813,
+  "wall_seconds": 1534.4,
+  "auc": {
+    "logprob": NaN,
+    "prm": 0.9539022155736125,
+    "prm_mean": 0.94855522841374,
+    "prm_last": 0.9388305397839958,
+    "prm_prod": 0.959077686737157
+  }
+}

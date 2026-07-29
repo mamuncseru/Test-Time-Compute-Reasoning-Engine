@@ -124,9 +124,10 @@ class BeamSearch:
         width: int = 4,
         expand: int = 4,
         max_depth: int = 10,
-        step_max_tokens: int = 96,
+        step_max_tokens: int = 80,
         temperature: float = 0.8,
         n_subtrees: int = 1,
+        step_stop: Sequence[str] | None = None,
         name: str | None = None,
     ):
         if width % n_subtrees:
@@ -139,6 +140,13 @@ class BeamSearch:
         self.step_max_tokens = step_max_tokens
         self.temperature = temperature
         self.n_subtrees = n_subtrees
+        # A "step" is a fixed-size chunk of tokens by default, not a line.
+        # Measured on this policy: solutions run ~30 lines at ~11 tokens each,
+        # including blank lines and markdown headers. Splitting on newlines made
+        # a step one short line, so a solution needed ~30 depths to finish and
+        # 27 of 32 problems reached the depth cap with no answer at all. Depth
+        # is a compute knob; it should not be hostage to the model's formatting.
+        self.step_stop = list(step_stop) if step_stop else None
         self.name = name or (
             f"beam[w{width}xe{expand}]" if n_subtrees == 1
             else f"dvts[w{width}xe{expand}x{n_subtrees}]"
@@ -178,7 +186,7 @@ class BeamSearch:
                 requests,
                 temperature=self.temperature,
                 max_tokens=self.step_max_tokens,
-                stop=[STEP_SEP],
+                stop=self.step_stop,
                 stage=POLICY,
             )
 
@@ -197,7 +205,9 @@ class BeamSearch:
                                            parent.gen_tokens, parent.depth)
                         children[pid].append(parent_done)
                         continue
-                    text = f"{parent.text}{step}{STEP_SEP}"
+                    # Chunks continue the prefix verbatim; a separator would
+                    # corrupt a step that stopped mid-sentence.
+                    text = parent.text + (f"{step}{STEP_SEP}" if self.step_stop else c.text)
                     child = Beam(
                         text=text, score=parent.score, finished=_is_done(text),
                         subtree=parent.subtree,

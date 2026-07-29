@@ -180,9 +180,20 @@ def assemble(
     )
     from .analysis import CurvePoint
 
+    # Keyword-constructed on purpose: this was positional once, and adding a
+    # field to CurvePoint silently shifted per_problem into it, leaving every
+    # paired comparison with an empty sample.
     points = [
-        CurvePoint(c["strategy"], c["n"], c["accuracy"], c["mean_tokens"], c["coverage"],
-                   c["mean_compute"], c["per_problem"])
+        CurvePoint(
+            strategy=c["strategy"],
+            n=c["n"],
+            accuracy=c["accuracy"],
+            mean_tokens=c["mean_tokens"],
+            coverage=c["coverage"],
+            mean_compute=c["mean_compute"],
+            mean_tokens_naive=c.get("mean_tokens_naive", 0.0),
+            per_problem=c["per_problem"],
+        )
         for c in curves
     ]
 

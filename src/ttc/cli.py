@@ -61,7 +61,8 @@ def main(argv: list[str] | None = None) -> int:
     bm.add_argument("--width", type=int, default=4)
     bm.add_argument("--expand", type=int, default=4)
     bm.add_argument("--subtrees", type=int, default=1)
-    bm.add_argument("--max-depth", type=int, default=10)
+    bm.add_argument("--max-depth", type=int, default=8)
+    bm.add_argument("--step-tokens", type=int, default=80)
     bm.add_argument("--batch-problems", type=int, default=32)
     bm.add_argument("--model", default="Qwen/Qwen2.5-0.5B-Instruct")
     bm.add_argument("--out", required=True)
@@ -120,7 +121,8 @@ def main(argv: list[str] | None = None) -> int:
         run_beam(
             model=args.model, split=args.split, n_problems=args.n_problems,
             width=args.width, expand=args.expand, subtrees=args.subtrees,
-            max_depth=args.max_depth, batch_problems=args.batch_problems, out=args.out,
+            max_depth=args.max_depth, batch_problems=args.batch_problems,
+            step_max_tokens=args.step_tokens, out=args.out,
         )
         return 0
 
