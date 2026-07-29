@@ -392,6 +392,86 @@ def _chart(payload: dict, x_key: str, title: str, subtitle: str) -> str:
     )
 
 
+def _adaptive_chart(payload: dict) -> str:
+    """Adaptive allocation against fixed-budget voting, on one axis.
+
+    Two series only, because this figure answers one question — at the same
+    token spend, does deciding *where* to spend beat spending evenly? Putting it
+    on the main chart would have buried it among five other lines.
+    """
+    ad = payload.get("adaptive") or {}
+    seq = sorted(ad.get("sequential", []), key=lambda p: p["mean_tokens"])
+    fixed = sorted(
+        [c for c in payload.get("curves", []) if c["strategy"] == "self_consistency"],
+        key=lambda c: c["mean_tokens"],
+    )
+    if not seq or not fixed:
+        return ""
+
+    W, H = 760, 330
+    ml, mr, mt, mb = 58, 150, 16, 44
+    pw, ph = W - ml - mr, H - mt - mb
+    xs = [p["mean_tokens"] for p in seq] + [c["mean_tokens"] for c in fixed]
+    ys = [p["accuracy"] for p in seq] + [c["accuracy"] for c in fixed]
+    x0, x1 = math.log10(min(xs) * 0.8), math.log10(max(xs) * 1.3)
+    y0, y1 = min(ys) * 0.9, min(1.0, max(ys) * 1.1)
+
+    def px(v):
+        return ml + (math.log10(max(v, 1e-9)) - x0) / (x1 - x0) * pw
+
+    def py(v):
+        return mt + ph - (v - y0) / (y1 - y0) * ph
+
+    out = [f'<svg class="chart" viewBox="0 0 {W} {H}" role="img" aria-label="Adaptive vs fixed budget">']
+    t = math.ceil(y0 * 20) / 20
+    while t <= y1:
+        y = py(t)
+        out.append(f'<line class="grid" x1="{ml}" y1="{y:.1f}" x2="{ml + pw}" y2="{y:.1f}"/>')
+        out.append(f'<text class="tick ty" x="{ml - 9}" y="{y + 4:.1f}">{t:.2f}</text>')
+        t += 0.05
+    d = math.floor(x0)
+    while d <= x1:
+        if x0 <= d <= x1:
+            x = px(10**d)
+            out.append(f'<line class="grid" x1="{x:.1f}" y1="{mt}" x2="{x:.1f}" y2="{mt + ph}"/>')
+            out.append(f'<text class="tick tx" x="{x:.1f}" y="{mt + ph + 20}">{_tok(10**d)}</text>')
+        d += 1
+    out.append(
+        f'<text class="axis-label" x="{ml + pw / 2:.0f}" y="{H - 6}">tokens per problem (log)</text>'
+    )
+
+    for slot, (label, pts, key) in enumerate(
+        [("Fixed budget (vote)", fixed, "n"), ("Adaptive stopping", seq, "threshold")]
+    ):
+        coords = [(px(p["mean_tokens"]), py(p["accuracy"])) for p in pts]
+        out.append(
+            f'<polyline class="line s{slot}" points="'
+            + " ".join(f"{x:.1f},{y:.1f}" for x, y in coords)
+            + '"/>'
+        )
+        for (x, y), p in zip(coords, pts):
+            tag = f"N={p['n']}" if key == "n" else f"threshold {p[key]:.2f}"
+            out.append(
+                f'<circle class="dot s{slot}" cx="{x:.1f}" cy="{y:.1f}" r="4.5">'
+                f"<title>{html.escape(label)} — {tag}, accuracy {_fmt(p['accuracy'])}, "
+                f"{_tok(p['mean_tokens'])} tokens</title></circle>"
+            )
+        lx, ly = coords[-1]
+        out.append(
+            f'<text class="series-label s{slot}" x="{lx + 9:.1f}" y="{ly + 4:.1f}">'
+            f"{html.escape(label)}</text>"
+        )
+    out.append("</svg>")
+    return (
+        '<figure class="fig"><figcaption class="fig-head">'
+        '<span class="fig-title">Adaptive allocation vs. a flat budget</span>'
+        '<span class="fig-sub">Same voting rule, same pool. The only difference is '
+        'whether every problem gets the same number of samples.</span></figcaption>'
+        + "".join(out)
+        + "</figure>"
+    )
+
+
 def render_html(payload: dict) -> str:
     policy = _baseline(payload, "0.5B")
     ref = _baseline(payload, "1.5B")
@@ -448,6 +528,12 @@ def render_html(payload: dict) -> str:
             f"<td>{_fmt(b['accuracy'])}</td><td>{b['mean_tokens']:.0f}</td><td>—</td><td>—</td></tr>"
         )
 
+    abl_rows = "".join(
+        f"<tr><td><code>{html.escape(r['verifier'])}</code></td><td>{r['auc']:.4f}</td>"
+        f"<td>{_fmt(r.get('best_of_n@64', float('nan')))}</td>"
+        f"<td>{'free' if r['free'] else '7.6B forward pass'}</td></tr>"
+        for r in payload.get("verifier_ablation", [])
+    )
     auc_rows = "".join(
         f"<tr><td><code>{html.escape(k)}</code></td><td>{v:.4f}</td>"
         f"<td>{'free' if k.startswith('logprob') else '7.6B forward pass'}</td></tr>"
@@ -565,12 +651,15 @@ Policy <code>Qwen2.5-0.5B-Instruct</code>, verifier <code>Qwen2.5-Math-PRM-7B</c
 <th>Compute-eq</th><th>Ceiling</th></tr></thead>
 <tbody>{''.join(rows)}</tbody></table></div>
 
+{_adaptive_chart(payload)}
+
 <h2>Verifier quality</h2>
 <p class="note">AUC is the probability a correct solution outranks an incorrect one.
-A best-of-N number means little without it.</p>
+A best-of-N number means little without it &mdash; and a higher AUC does not
+automatically mean a better top-1 pick, which is why both columns are here.</p>
 <div class="tbl-scroll"><table>
-<thead><tr><th>Verifier</th><th>AUC</th><th>Cost</th></tr></thead>
-<tbody>{auc_rows}</tbody></table></div>
+<thead><tr><th>Verifier</th><th>AUC</th><th>Best-of-N @64</th><th>Cost</th></tr></thead>
+<tbody>{abl_rows or auc_rows}</tbody></table></div>
 </div></div>
 """
 

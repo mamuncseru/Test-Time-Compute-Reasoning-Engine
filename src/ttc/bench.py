@@ -121,9 +121,19 @@ def build_curves(
     seed: int = 0,
     verifier_weight: float = 15.4,
 ) -> list[dict]:
-    """Every strategy x every budget, in both cost currencies."""
+    """Every strategy x every budget, in both cost currencies.
+
+    A verifier with no scores in the pool is *omitted*, not plotted at zero. The
+    difference matters: an unscored verifier makes every aggregation return None,
+    which grades as 0.000 accuracy and draws a flat line along the bottom of the
+    chart that looks like a finding rather than a missing stage.
+    """
+    present = {name for p in pools for s in p.samples[:1] for name in s.scores}
     strategies = [FirstSample(), MajorityVote()]
     for v in verifiers:
+        if v not in present:
+            print(f"[curves] skipping {v!r}: no scores in pool", flush=True)
+            continue
         strategies += [BestOfN(v), WeightedVote(v)]
 
     out: list[dict] = []
@@ -176,11 +186,30 @@ def assemble(
                 "token_ratio": p.mean_tokens / max(policy["mean_tokens"], 1e-9),
             })
 
+    # Which step-aggregation rule to believe is a measurement, not a citation:
+    # report each rule's ranking quality *and* what best-of-N actually gets with
+    # it, since a higher AUC does not automatically mean a better top-1 pick.
+    ablation = []
+    top_n = max(BUDGETS)
+    for name in ("logprob", "logprob_sum", "prm", "prm_mean", "prm_last", "prm_prod"):
+        if not any(name in s.scores for s in pools[0].samples):
+            continue
+        pts = curve(pools, BestOfN(name), [top_n], replicates=replicates, seed=seed)
+        ablation.append({
+            "verifier": name,
+            "auc": verifier_auc(pools, name),
+            f"best_of_n@{top_n}": pts[0].accuracy,
+            "free": name.startswith("logprob"),
+        })
+
     payload = {
         "n_problems": len(pools),
         "pool_file": str(pool_file),
         "verifier_weight": verifier_weight,
         "baselines": baselines,
+        "verifier_ablation": sorted(ablation, key=lambda r: -r["auc"]),
+        "truncation_rate": sum(s.truncated for p in pools for s in p.samples)
+        / max(1, sum(len(p.samples) for p in pools)),
         "auc": {
             name: verifier_auc(pools, name)
             for name in ("logprob", "logprob_sum", "prm", "prm_mean", "prm_last", "prm_prod")

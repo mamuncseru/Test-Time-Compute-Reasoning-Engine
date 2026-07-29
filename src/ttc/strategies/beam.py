@@ -117,7 +117,14 @@ class BeamSearch:
         )
 
     def solve(self, problems: Sequence[Problem], progress: bool = False) -> list[BeamOutcome]:
+        # Two prompts per problem, deliberately. `prompts` is chat-templated for
+        # the policy to continue. `questions` is the bare instruction text for
+        # the verifier, which wraps whatever it is given in its *own* chat
+        # template — handing it the rendered prompt would nest one template
+        # inside another and feed the PRM stray <|im_start|> tokens inside its
+        # user turn.
         prompts = {p.id: self._render(p) for p in problems}
+        questions = {p.id: solve_prompt(p.question, stepwise=True) for p in problems}
         beams: dict[str, list[Beam]] = {
             p.id: [Beam(subtree=i) for i in range(self.n_subtrees)] for p in problems
         }
@@ -165,7 +172,7 @@ class BeamSearch:
                         depth=parent.depth + 1,
                     )
                     children[pid].append(child)
-                    to_score.append((prompts[pid], text))
+                    to_score.append((questions[pid], text))
                     score_owner.append((pid, child))
 
             # --- score every candidate, finished or not ---

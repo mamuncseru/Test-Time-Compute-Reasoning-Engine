@@ -147,3 +147,62 @@ def test_mock_verifier_signal_is_useful_but_not_oracular(problems):
             labels.append(int(extract_answer(c.text) == p.answer))
     auc = roc_auc(scores, labels)
     assert 0.58 < auc < 0.82, f"mock logprob AUC {auc:.3f} outside a realistic band"
+
+
+class TestPoolCacheIsolation:
+    """Regression tests for a bug that silently mixed splits into one cache file.
+
+    The key originally covered model and sampling settings but not *which
+    problems* were sampled, so a train run and a test run at identical settings
+    resolved to the same path. The train run then 'resumed' the test file, found
+    none of its own problems, and appended to it.
+    """
+
+    def test_key_depends_on_the_problem_set(self):
+        from ttc.sampling import pool_path
+
+        a = pool_path("hf:m", problem_ids=["test-1", "test-2"])
+        b = pool_path("hf:m", problem_ids=["train-1", "train-2"])
+        assert a != b
+
+    def test_key_is_order_independent(self):
+        from ttc.sampling import pool_path
+
+        assert pool_path("hf:m", problem_ids=["a", "b"]) == pool_path("hf:m", problem_ids=["b", "a"])
+
+    def test_key_still_separates_settings(self):
+        from ttc.sampling import pool_path
+
+        ids = ["test-1"]
+        assert pool_path("hf:m", n=8, problem_ids=ids) != pool_path("hf:m", n=64, problem_ids=ids)
+
+    def test_refuses_to_append_foreign_problems(self, problems, tmp_path):
+        """Belt and braces: even a hand-made colliding file must be rejected."""
+        import json
+
+        from ttc.backends.base import GenRequest  # noqa: F401
+        from ttc.sampling import build_pool
+
+        backend = MockBackend(problems, seed=1)
+        first, second = problems[:5], problems[5:10]
+        build_pool(backend, list(first), n=2, cache_dir=tmp_path, progress=False)
+
+        # Force a collision by writing the other split's problems into that file.
+        path = next(tmp_path.glob("pool_*.jsonl"))
+        with path.open("a") as fh:
+            fh.write(json.dumps({"problem_id": second[0].id, "question": second[0].question,
+                                 "gold": second[0].answer, "samples": []}) + "\n")
+        with pytest.raises(RuntimeError, match="outside this run's set"):
+            build_pool(backend, list(first), n=2, cache_dir=tmp_path, progress=False)
+
+    def test_round_trips_scores_through_disk(self, problems, tmp_path):
+        from ttc.sampling import build_pool, load_pool, save_pool
+
+        backend = MockBackend(problems, seed=1)
+        pools = build_pool(backend, list(problems[:4]), n=3, cache_dir=None, progress=False)
+        pools[0].samples[0].scores["prm"] = 0.77
+        pools[0].samples[0].score_tokens["prm"] = 300
+        save_pool(pools, tmp_path / "p.jsonl")
+        back = load_pool(tmp_path / "p.jsonl")
+        assert back[0].samples[0].scores["prm"] == 0.77
+        assert back[0].samples[0].score_tokens["prm"] == 300
