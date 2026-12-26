@@ -1,0 +1,1605 @@
+
+<!doctype html>
+<html lang="en" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+        <meta name="description" content="Four test-time compute strategies and an adaptive budget controller for a fixed small LLM, benchmarked on held-out GSM8K as accuracy-vs-tokens curves with every prompt, verifier and discarded token charged.">
+      
+      
+      
+        <link rel="canonical" href="https://mamuncseru.github.io/Test-Time-Compute-Reasoning-Engine/concepts/">
+      
+      
+        <link rel="prev" href="../tutorials/adaptive-and-beam/">
+      
+      
+        <link rel="next" href="../guides/new-strategy/">
+      
+      
+        
+      
+      
+      <link rel="icon" href="../assets/images/favicon.png">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.3">
+    
+    
+      
+        <title>Concepts - Test-Time Compute Reasoning Engine</title>
+      
+    
+    
+      <link rel="stylesheet" href="../assets/stylesheets/main.57a0d79d.min.css">
+      
+        
+        <link rel="stylesheet" href="../assets/stylesheets/palette.fb2fffe2.min.css">
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+        
+        
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Roboto:300,300i,400,400i,700,700i%7CRoboto+Mono:400,400i,700,700i&display=fallback">
+        <style>:root{--md-text-font:"Roboto";--md-code-font:"Roboto Mono"}</style>
+      
+    
+    
+      <link rel="stylesheet" href="../stylesheets/extra.css">
+    
+    <script>__md_scope=new URL("..",location),__md_hash=e=>[...e].reduce((e,_)=>(e<<5)-e+_.charCodeAt(0),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    
+      
+
+    
+    
+  </head>
+  
+  
+    
+    
+      
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="default" data-md-color-primary="deep-purple" data-md-color-accent="purple">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer"></label>
+    <div data-md-component="skip">
+      
+        
+        <a href="#concepts" class="md-skip">
+          Skip to content
+        </a>
+      
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+    
+      
+
+<header class="md-header" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="Header">
+    <a href=".." title="Test-Time Compute Reasoning Engine" class="md-header__button md-logo" aria-label="Test-Time Compute Reasoning Engine" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"/></svg>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            Test-Time Compute Reasoning Engine
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              Concepts
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    
+      
+        <form class="md-header__option" data-md-component="palette">
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="" data-md-color-scheme="default" data-md-color-primary="deep-purple" data-md-color-accent="purple"  aria-label="Switch to dark mode"  type="radio" name="__palette" id="__palette_0">
+    
+      <label class="md-header__button md-icon" title="Switch to dark mode" for="__palette_1" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a4 4 0 0 0-4 4 4 4 0 0 0 4 4 4 4 0 0 0 4-4 4 4 0 0 0-4-4m0 10a6 6 0 0 1-6-6 6 6 0 0 1 6-6 6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="" data-md-color-scheme="slate" data-md-color-primary="deep-purple" data-md-color-accent="purple"  aria-label="Switch to light mode"  type="radio" name="__palette" id="__palette_1">
+    
+      <label class="md-header__button md-icon" title="Switch to light mode" for="__palette_0" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 18c-.89 0-1.74-.2-2.5-.55C11.56 16.5 13 14.42 13 12s-1.44-4.5-3.5-5.45C10.26 6.2 11.11 6 12 6a6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+</form>
+      
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog">
+  <label class="md-search__overlay" for="__search"></label>
+  <div class="md-search__inner" role="search">
+    <form class="md-search__form" name="search">
+      <input type="text" class="md-search__input" name="query" aria-label="Search" placeholder="Search" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" data-md-component="search-query" required>
+      <label class="md-search__icon md-icon" for="__search">
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+      </label>
+      <nav class="md-search__options" aria-label="Search">
+        
+        <button type="reset" class="md-search__icon md-icon" title="Clear" aria-label="Clear" tabindex="-1">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+        </button>
+      </nav>
+      
+        <div class="md-search__suggest" data-md-component="search-suggest"></div>
+      
+    </form>
+    <div class="md-search__output">
+      <div class="md-search__scrollwrap" tabindex="0" data-md-scrollfix>
+        <div class="md-search-result" data-md-component="search-result">
+          <div class="md-search-result__meta">
+            Initializing search
+          </div>
+          <ol class="md-search-result__list" role="presentation"></ol>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+      
+    
+    
+      <div class="md-header__source">
+        <a href="https://github.com/mamuncseru/Test-Time-Compute-Reasoning-Engine" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M173.9 397.4c0 2-2.3 3.6-5.2 3.6-3.3.3-5.6-1.3-5.6-3.6 0-2 2.3-3.6 5.2-3.6 3-.3 5.6 1.3 5.6 3.6m-31.1-4.5c-.7 2 1.3 4.3 4.3 4.9 2.6 1 5.6 0 6.2-2s-1.3-4.3-4.3-5.2c-2.6-.7-5.5.3-6.2 2.3m44.2-1.7c-2.9.7-4.9 2.6-4.6 4.9.3 2 2.9 3.3 5.9 2.6 2.9-.7 4.9-2.6 4.6-4.6-.3-1.9-3-3.2-5.9-2.9M252.8 8C114.1 8 8 113.3 8 252c0 110.9 69.8 205.8 169.5 239.2 12.8 2.3 17.3-5.6 17.3-12.1 0-6.2-.3-40.4-.3-61.4 0 0-70 15-84.7-29.8 0 0-11.4-29.1-27.8-36.6 0 0-22.9-15.7 1.6-15.4 0 0 24.9 2 38.6 25.8 21.9 38.6 58.6 27.5 72.9 20.9 2.3-16 8.8-27.1 16-33.7-55.9-6.2-112.3-14.3-112.3-110.5 0-27.5 7.6-41.3 23.6-58.9-2.6-6.5-11.1-33.3 2.6-67.9 20.9-6.5 69 27 69 27 20-5.6 41.5-8.5 62.8-8.5s42.8 2.9 62.8 8.5c0 0 48.1-33.6 69-27 13.7 34.7 5.2 61.4 2.6 67.9 16 17.7 25.8 31.5 25.8 58.9 0 96.5-58.9 104.2-114.8 110.5 9.2 7.9 17 22.9 17 46.4 0 33.7-.3 75.4-.3 83.6 0 6.5 4.6 14.4 17.3 12.1C436.2 457.8 504 362.9 504 252 504 113.3 391.5 8 252.8 8M105.2 352.9c-1.3 1-1 3.3.7 5.2 1.6 1.6 3.9 2.3 5.2 1 1.3-1 1-3.3-.7-5.2-1.6-1.6-3.9-2.3-5.2-1m-10.8-8.1c-.7 1.3.3 2.9 2.3 3.9 1.6 1 3.6.7 4.3-.7.7-1.3-.3-2.9-2.3-3.9-2-.6-3.6-.3-4.3.7m32.4 35.6c-1.6 1.3-1 4.3 1.3 6.2 2.3 2.3 5.2 2.6 6.5 1 1.3-1.3.7-4.3-1.3-6.2-2.2-2.3-5.2-2.6-6.5-1m-11.4-14.7c-1.6 1-1.6 3.6 0 5.9s4.3 3.3 5.6 2.3c1.6-1.3 1.6-3.9 0-6.2-1.4-2.3-4-3.3-5.6-2"/></svg>
+  </div>
+  <div class="md-source__repository">
+    mamuncseru/Test-Time-Compute-Reasoning-Engine
+  </div>
+</a>
+      </div>
+    
+  </nav>
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+          
+            
+<nav class="md-tabs" aria-label="Tabs" data-md-component="tabs">
+  <div class="md-grid">
+    <ul class="md-tabs__list">
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href=".." class="md-tabs__link">
+        
+  
+  
+    
+  
+  Home
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../getting-started/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  Getting Started
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../end-to-end/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  End-to-End Guide
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../tutorials/" class="md-tabs__link">
+          
+  
+  
+  Tutorials
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+    
+  
+  
+    <li class="md-tabs__item md-tabs__item--active">
+      <a href="./" class="md-tabs__link">
+        
+  
+  
+    
+  
+  Concepts
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../guides/new-strategy/" class="md-tabs__link">
+          
+  
+  
+  Guides
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../results/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  Results
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../roadmap/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  Roadmap
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="https://github.com/mamuncseru/Test-Time-Compute-Reasoning-Engine" class="md-tabs__link">
+        
+  
+  
+    
+  
+  Source ↗
+
+      </a>
+    </li>
+  
+
+      
+    </ul>
+  </div>
+</nav>
+          
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+  
+
+
+<nav class="md-nav md-nav--primary md-nav--lifted" aria-label="Navigation" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href=".." title="Test-Time Compute Reasoning Engine" class="md-nav__button md-logo" aria-label="Test-Time Compute Reasoning Engine" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    Test-Time Compute Reasoning Engine
+  </label>
+  
+    <div class="md-nav__source">
+      <a href="https://github.com/mamuncseru/Test-Time-Compute-Reasoning-Engine" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M173.9 397.4c0 2-2.3 3.6-5.2 3.6-3.3.3-5.6-1.3-5.6-3.6 0-2 2.3-3.6 5.2-3.6 3-.3 5.6 1.3 5.6 3.6m-31.1-4.5c-.7 2 1.3 4.3 4.3 4.9 2.6 1 5.6 0 6.2-2s-1.3-4.3-4.3-5.2c-2.6-.7-5.5.3-6.2 2.3m44.2-1.7c-2.9.7-4.9 2.6-4.6 4.9.3 2 2.9 3.3 5.9 2.6 2.9-.7 4.9-2.6 4.6-4.6-.3-1.9-3-3.2-5.9-2.9M252.8 8C114.1 8 8 113.3 8 252c0 110.9 69.8 205.8 169.5 239.2 12.8 2.3 17.3-5.6 17.3-12.1 0-6.2-.3-40.4-.3-61.4 0 0-70 15-84.7-29.8 0 0-11.4-29.1-27.8-36.6 0 0-22.9-15.7 1.6-15.4 0 0 24.9 2 38.6 25.8 21.9 38.6 58.6 27.5 72.9 20.9 2.3-16 8.8-27.1 16-33.7-55.9-6.2-112.3-14.3-112.3-110.5 0-27.5 7.6-41.3 23.6-58.9-2.6-6.5-11.1-33.3 2.6-67.9 20.9-6.5 69 27 69 27 20-5.6 41.5-8.5 62.8-8.5s42.8 2.9 62.8 8.5c0 0 48.1-33.6 69-27 13.7 34.7 5.2 61.4 2.6 67.9 16 17.7 25.8 31.5 25.8 58.9 0 96.5-58.9 104.2-114.8 110.5 9.2 7.9 17 22.9 17 46.4 0 33.7-.3 75.4-.3 83.6 0 6.5 4.6 14.4 17.3 12.1C436.2 457.8 504 362.9 504 252 504 113.3 391.5 8 252.8 8M105.2 352.9c-1.3 1-1 3.3.7 5.2 1.6 1.6 3.9 2.3 5.2 1 1.3-1 1-3.3-.7-5.2-1.6-1.6-3.9-2.3-5.2-1m-10.8-8.1c-.7 1.3.3 2.9 2.3 3.9 1.6 1 3.6.7 4.3-.7.7-1.3-.3-2.9-2.3-3.9-2-.6-3.6-.3-4.3.7m32.4 35.6c-1.6 1.3-1 4.3 1.3 6.2 2.3 2.3 5.2 2.6 6.5 1 1.3-1.3.7-4.3-1.3-6.2-2.2-2.3-5.2-2.6-6.5-1m-11.4-14.7c-1.6 1-1.6 3.6 0 5.9s4.3 3.3 5.6 2.3c1.6-1.3 1.6-3.9 0-6.2-1.4-2.3-4-3.3-5.6-2"/></svg>
+  </div>
+  <div class="md-source__repository">
+    mamuncseru/Test-Time-Compute-Reasoning-Engine
+  </div>
+</a>
+    </div>
+  
+  <ul class="md-nav__list" data-md-scrollfix>
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href=".." class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Home
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../getting-started/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Getting Started
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../end-to-end/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    End-to-End Guide
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4" >
+        
+          
+          <label class="md-nav__link" for="__nav_4" id="__nav_4_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Tutorials
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_4_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_4">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Tutorials
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../tutorials/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Overview
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../tutorials/grading-and-ledger/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    01 · Grading and the token ledger
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../tutorials/shared-pool/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    02 · One pool, every strategy
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../tutorials/verifier-quality/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    03 · How good is the verifier?
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../tutorials/adaptive-and-beam/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    04 · Adaptive budgets and beam search
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+    
+  
+  
+  
+    <li class="md-nav__item md-nav__item--active">
+      
+      <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
+      
+      
+        
+      
+      
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+          
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Concepts
+  
+
+    
+  </span>
+  
+  
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+      
+      <a href="./" class="md-nav__link md-nav__link--active">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Concepts
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+      
+        
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#the-token-accounting-contract" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The token accounting contract
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="The token accounting contract">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#prefix-sharing-vs-uncached-tokens" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Prefix sharing vs. uncached tokens
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#the-two-currency-problem" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The two-currency problem
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#shared-sample-pools-and-paired-comparisons" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Shared sample pools and paired comparisons
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#strategies" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Strategies
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Strategies">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#aggregation-rules-srcttcstrategiesaggregatepy" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Aggregation rules (src/ttc/strategies/aggregate.py)
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#verifier-guided-beam-search-srcttcstrategiesbeampy" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Verifier-guided beam search (src/ttc/strategies/beam.py)
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#adaptive-compute-srcttcadaptivepy" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Adaptive compute (src/ttc/adaptive.py)
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#verifiers-and-diagnostics" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Verifiers and diagnostics
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#grading-and-split-discipline" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Grading and split discipline
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_6" >
+        
+          
+          <label class="md-nav__link" for="__nav_6" id="__nav_6_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Guides
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_6_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_6">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Guides
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../guides/new-strategy/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Adding a strategy or verifier
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../guides/reproduce/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Reproducing the benchmark
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../guides/cluster/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Running on a GPU cluster
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../results/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Results
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../roadmap/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Roadmap
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="https://github.com/mamuncseru/Test-Time-Compute-Reasoning-Engine" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Source ↗
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#the-token-accounting-contract" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The token accounting contract
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="The token accounting contract">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#prefix-sharing-vs-uncached-tokens" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Prefix sharing vs. uncached tokens
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#the-two-currency-problem" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The two-currency problem
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#shared-sample-pools-and-paired-comparisons" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Shared sample pools and paired comparisons
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#strategies" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Strategies
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Strategies">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#aggregation-rules-srcttcstrategiesaggregatepy" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Aggregation rules (src/ttc/strategies/aggregate.py)
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#verifier-guided-beam-search-srcttcstrategiesbeampy" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Verifier-guided beam search (src/ttc/strategies/beam.py)
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#adaptive-compute-srcttcadaptivepy" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Adaptive compute (src/ttc/adaptive.py)
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#verifiers-and-diagnostics" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Verifiers and diagnostics
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#grading-and-split-discipline" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Grading and split discipline
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              
+              <article class="md-content__inner md-typeset">
+                
+                  
+
+
+
+<h1 id="concepts">Concepts<a class="headerlink" href="#concepts" title="Permanent link">&para;</a></h1>
+<p>Any test-time compute strategy can look good if you let it spend without limit
+or omit part of its bill. This page documents the accounting contract, the
+strategies, the diagnostics, and the split discipline that make the curves on
+the <a href="../results/">results page</a> comparable.</p>
+<hr />
+<h2 id="the-token-accounting-contract">The token accounting contract<a class="headerlink" href="#the-token-accounting-contract" title="Permanent link">&para;</a></h2>
+<p>Every curve has <strong>tokens spent per problem</strong> on the x-axis. The contract is
+enforced in <code>src/ttc/ledger.py</code>:</p>
+<ul>
+<li><strong>One shared ledger.</strong> Every <code>LLMBackend</code> and <code>Verifier</code> writes charges to a
+  <code>TokenLedger</code> as a side effect of doing work. Strategies never touch the
+  ledger and cannot self-report their cost.</li>
+<li><strong>Every stage is charged.</strong> Charges are tagged <code>policy</code>, <code>verifier</code>, <code>probe</code>,
+  or <code>judge</code> so you can break down where the tokens went without hiding any of
+  them.</li>
+<li><strong>Prompt tokens count.</strong> A terse zero-shot prompt (<code>src/ttc/prompts.py</code>) is
+  shared by every strategy so prompt length is neither a confound nor a hidden
+  subsidy.</li>
+<li><strong>Verifier tokens count.</strong> Scoring 64 solutions with a 7.6B PRM takes more
+  tokens than generating them. Omitting verifier tokens is the easiest way to
+  make verifier-heavy strategies look artificially cheap.</li>
+<li><strong>Discarded work counts.</strong> Pruned beam branches and adaptive probe samples
+  cost real forward passes and stay on the bill.</li>
+</ul>
+<h3 id="prefix-sharing-vs-uncached-tokens">Prefix sharing vs. uncached tokens<a class="headerlink" href="#prefix-sharing-vs-uncached-tokens" title="Permanent link">&para;</a></h3>
+<p>When a strategy draws <span class="arithmatex">\(N\)</span> samples from the same prompt, a serving stack with
+prefix caching processes the prompt's KV cache once and shares it across all
+<span class="arithmatex">\(N\)</span> completions. An API without prompt caching bills the prompt <span class="arithmatex">\(N\)</span> times.</p>
+<p>Rather than assuming one and hiding the other, <code>Aggregator.cost</code> and
+<code>BeamOutcome</code> track both:</p>
+<ul>
+<li><code>mean_tokens</code> (<code>share_prefix=True</code>): prompt charged once + all completion
+  tokens + verifier tokens.</li>
+<li><code>mean_tokens_naive</code> (<code>share_prefix=False</code>): prompt charged on every
+  generation call + all completion tokens + verifier tokens.</li>
+</ul>
+<p>For beam search, the distinction is large: re-processing the growing prefix on
+every expansion accounts for ~86% of naive generation tokens (22,022 naive vs.
+3,042 prefix-cached).</p>
+<h3 id="the-two-currency-problem">The two-currency problem<a class="headerlink" href="#the-two-currency-problem" title="Permanent link">&para;</a></h3>
+<p>The policy (<code>Qwen2.5-0.5B-Instruct</code>) has 0.494B parameters; the verifier
+(<code>Qwen2.5-Math-PRM-7B</code>) has 7.62B parameters. Because forward-pass FLOPs scale
+as <span class="arithmatex">\(\approx 2 \cdot \text{params} \cdot \text{tokens}\)</span>, one PRM token costs
+about <strong>15.4×</strong> the compute of one policy token (<code>COMPUTE_RATIO</code> in
+<code>src/ttc/verifiers/prm.py</code>).</p>
+<p>Every curve is therefore reported in two currencies:</p>
+<ol>
+<li><strong>Raw tokens</strong> (<code>verifier_weight = 1.0</code>) — what a per-token API bills.</li>
+<li><strong>Policy-token-equivalents</strong> (<code>verifier_weight = 15.4</code> for PRM, <code>1.0</code> for
+   free logprob verifiers) — what the hardware actually executes.</li>
+</ol>
+<hr />
+<h2 id="shared-sample-pools-and-paired-comparisons">Shared sample pools and paired comparisons<a class="headerlink" href="#shared-sample-pools-and-paired-comparisons" title="Permanent link">&para;</a></h2>
+<p>Single-shot, self-consistency, best-of-N and weighted voting all consume the
+same kind of temperature-sampled completions. <code>src/ttc/sampling.py</code> generates
+one pool of <span class="arithmatex">\(N_{\max}=64\)</span> samples per problem, and <code>src/ttc/analysis.py</code>
+evaluates every budget <span class="arithmatex">\(N \in \{1, 2, 4, 8, 16, 32, 64\}\)</span> by averaging over 16
+random <span class="arithmatex">\(N\)</span>-subsets of that pool.</p>
+<p>Subsets are seeded by a blake2b hash of <code>(seed, problem_id, n, replicate)</code>:</p>
+<ul>
+<li>Every aggregator sees <strong>identical draws</strong> at equal <span class="arithmatex">\(N\)</span>. Any accuracy gap is
+  the aggregation rule, not sampling luck.</li>
+<li>Per-problem accuracies are <strong>paired</strong>, so <code>paired_bootstrap</code> resamples
+  per-problem differences and removes shared problem variance.</li>
+</ul>
+<hr />
+<h2 id="strategies">Strategies<a class="headerlink" href="#strategies" title="Permanent link">&para;</a></h2>
+<h3 id="aggregation-rules-srcttcstrategiesaggregatepy">Aggregation rules (<code>src/ttc/strategies/aggregate.py</code>)<a class="headerlink" href="#aggregation-rules-srcttcstrategiesaggregatepy" title="Permanent link">&para;</a></h3>
+<table>
+<thead>
+<tr>
+<th>Class</th>
+<th>CLI / curve name</th>
+<th>Signal used</th>
+<th>How it decides</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>FirstSample</code></td>
+<td><code>single_shot</code></td>
+<td>None</td>
+<td>Takes sample 0 (the <span class="arithmatex">\(N=1\)</span> anchor of sampling curves; greedy is measured separately)</td>
+</tr>
+<tr>
+<td><code>MajorityVote</code></td>
+<td><code>self_consistency</code></td>
+<td>Extracted answers</td>
+<td>Most frequent answer wins; abstentions (<code>None</code>) are dropped from the vote but still charged; ties break by earliest occurrence</td>
+</tr>
+<tr>
+<td><code>BestOfN</code></td>
+<td><code>best_of_n[&lt;v&gt;]</code></td>
+<td>Verifier score</td>
+<td>Picks the single highest-scoring candidate</td>
+</tr>
+<tr>
+<td><code>WeightedVote</code></td>
+<td><code>weighted_vote[&lt;v&gt;]</code></td>
+<td>Answers + verifier</td>
+<td>Softmax-normalises scores at temperature <span class="arithmatex">\(T\)</span>, sums weight within each answer cluster, highest cluster mass wins</td>
+</tr>
+</tbody>
+</table>
+<p>Why <code>WeightedVote</code> needs a tuned temperature <span class="arithmatex">\(T\)</span>: PRM scores live in <span class="arithmatex">\([0, 1]\)</span>
+and mean logprobs sit around <span class="arithmatex">\(-0.3\)</span>. At the naive default <span class="arithmatex">\(T = 1.0\)</span>, softmax
+weights span only ~1.1×, so <code>WeightedVote</code> silently collapses into plain
+<code>MajorityVote</code>. <code>ttc tune</code> selects <span class="arithmatex">\(T\)</span> on the <strong>train</strong> pool.</p>
+<h3 id="verifier-guided-beam-search-srcttcstrategiesbeampy">Verifier-guided beam search (<code>src/ttc/strategies/beam.py</code>)<a class="headerlink" href="#verifier-guided-beam-search-srcttcstrategiesbeampy" title="Permanent link">&para;</a></h3>
+<p><code>BeamSearch</code> intervenes during generation:</p>
+<ol>
+<li>Expand each live beam into <code>expand</code> candidate continuations of up to
+   <code>step_max_tokens</code> tokens (default 80 — a fixed token chunk rather than a
+   newline stop, because the 0.5B model emits ~30 short lines per solution).</li>
+<li>Score every partial chain with <code>score_fn</code> (<code>PRMVerifier.score_partials</code>).</li>
+<li>Keep the top <code>width</code> chains per problem (or <code>width // n_subtrees</code> inside
+   each independent subtree when <code>n_subtrees &gt; 1</code>, implementing DVTS to prevent
+   beam collapse).</li>
+<li>Repeat up to <code>max_depth</code> rounds, advancing all problems in lockstep so the
+   GPU stays batched.</li>
+</ol>
+<p>Every pruned child's generation and verification tokens are charged to the
+problem that caused them.</p>
+<h3 id="adaptive-compute-srcttcadaptivepy">Adaptive compute (<code>src/ttc/adaptive.py</code>)<a class="headerlink" href="#adaptive-compute-srcttcadaptivepy" title="Permanent link">&para;</a></h3>
+<p>Fixed-<span class="arithmatex">\(N\)</span> strategies waste samples on problems the model already solves
+unanimously and on hopeless problems where more samples never flip the answer.
+Both controllers estimate difficulty <strong>without the gold label</strong>, using the
+modal vote share (<code>agreement</code>) of the samples drawn so far:</p>
+<ul>
+<li><strong><code>SequentialVoting</code></strong> — per-problem early stopping. Draw <code>min_n</code> samples,
+  then add <code>step</code> samples at a time until modal agreement reaches <code>threshold</code>
+  or <code>max_n</code> is hit. Sweeping <code>threshold</code> traces a curve.</li>
+<li><strong><code>GlobalAllocator</code></strong> — dataset-level budget allocation. Probe every problem
+  with <code>probe_n</code> samples (charged in full), look up each problem's expected
+  marginal accuracy gain from a <code>GainModel</code> fit on <strong>train</strong>, and distribute
+  the remaining token budget in proportion to positive expected gain.</li>
+</ul>
+<hr />
+<h2 id="verifiers-and-diagnostics">Verifiers and diagnostics<a class="headerlink" href="#verifiers-and-diagnostics" title="Permanent link">&para;</a></h2>
+<p>A best-of-N result cannot be interpreted without knowing how good the verifier
+is. Every benchmark run reports two diagnostics beside the accuracy curves:</p>
+<ul>
+<li><strong>Coverage ceiling</strong> (<code>coverage_at_n</code>): the fraction of problems where at
+  least one of the <span class="arithmatex">\(N\)</span> samples is correct. Equivalent to <code>BestOfN</code> under
+  <code>OracleVerifier</code>. The gap between a strategy and coverage is what a better
+  verifier could still recover.</li>
+<li><strong>Verifier AUC</strong> (<code>roc_auc</code> / <code>verifier_auc</code>): exact Mann-Whitney U rank-sum
+  probability that a correct sample outranks an incorrect one across the pool
+  (with average ranks for ties).</li>
+</ul>
+<p>Verifiers implemented in <code>src/ttc/verifiers/</code>:</p>
+<ul>
+<li><code>LogprobVerifier("mean")</code> / <code>LogprobVerifier("sum")</code> / <code>LengthPenalizedVerifier</code> —
+  free, derived from the policy's own token logprobs.</li>
+<li><code>PRMVerifier</code> — <code>Qwen2.5-Math-PRM-7B</code> scoring per-step correctness
+  probabilities, reduced by <code>min</code> (default <code>prm</code>), <code>mean</code>, <code>last</code>, or <code>prod</code>.</li>
+<li><code>MockPRM</code> — noisy read of <code>MockBackend.prefix_is_good</code> with tunable <code>noise</code>,
+  for CPU tests and tutorials.</li>
+<li><code>OracleVerifier</code> — diagnostic ceiling only, never a reported strategy.</li>
+</ul>
+<hr />
+<h2 id="grading-and-split-discipline">Grading and split discipline<a class="headerlink" href="#grading-and-split-discipline" title="Permanent link">&para;</a></h2>
+<ul>
+<li><strong>Exact-match grading</strong> (<code>src/ttc/dataset.py</code>): extracts the final number
+  from explicit markers (<code>#### N</code>, <code>\boxed{N}</code>, <code>the answer is N</code>) with a
+  fallback to the last parseable number, normalises commas/currency/decimals
+  (<code>$1,000.00</code> <span class="arithmatex">\(\to\)</span> <code>1000</code>), and compares strings. There is no LLM judge.</li>
+<li><strong>Disjoint splits</strong>: <code>load_gsm8k</code> carves <code>train</code> and <code>val</code> from disjoint
+  indices of <code>gsm8k_train.jsonl</code>, and subsamples <code>test</code> deterministically from
+  the official 1,319-problem <code>gsm8k_test.jsonl</code>. Every CLI entry point routes
+  through <code>bench.load_problems</code> so split selection cannot drift.</li>
+</ul>
+
+
+
+
+
+
+
+
+
+
+
+
+                
+              </article>
+            </div>
+          
+          
+  <script>var tabs=__md_get("__tabs");if(Array.isArray(tabs))e:for(var set of document.querySelectorAll(".tabbed-set")){var labels=set.querySelector(".tabbed-labels");for(var tab of tabs)for(var label of labels.getElementsByTagName("label"))if(label.innerText.trim()===tab){var input=document.getElementById(label.htmlFor);input.checked=!0;continue e}}</script>
+
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+          <button type="button" class="md-top md-icon" data-md-component="top" hidden>
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M13 20h-2V8l-5.5 5.5-1.42-1.42L12 4.16l7.92 7.92-1.42 1.42L13 8z"/></svg>
+  Back to top
+</button>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+    
+      
+      <nav class="md-footer__inner md-grid" aria-label="Footer" >
+        
+          
+          <a href="../tutorials/adaptive-and-beam/" class="md-footer__link md-footer__link--prev" aria-label="Previous: 04 · Adaptive budgets and beam search">
+            <div class="md-footer__button md-icon">
+              
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+            </div>
+            <div class="md-footer__title">
+              <span class="md-footer__direction">
+                Previous
+              </span>
+              <div class="md-ellipsis">
+                04 · Adaptive budgets and beam search
+              </div>
+            </div>
+          </a>
+        
+        
+          
+          <a href="../guides/new-strategy/" class="md-footer__link md-footer__link--next" aria-label="Next: Adding a strategy or verifier">
+            <div class="md-footer__title">
+              <span class="md-footer__direction">
+                Next
+              </span>
+              <div class="md-ellipsis">
+                Adding a strategy or verifier
+              </div>
+            </div>
+            <div class="md-footer__button md-icon">
+              
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M4 11v2h12l-5.5 5.5 1.42 1.42L19.84 12l-7.92-7.92L10.5 5.5 16 11z"/></svg>
+            </div>
+          </a>
+        
+      </nav>
+    
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+    <div class="md-copyright__highlight">
+      Research project
+    </div>
+  
+  
+</div>
+      
+        
+<div class="md-social">
+  
+    
+    
+    
+    
+      
+      
+    
+    <a href="https://github.com/mamuncseru/Test-Time-Compute-Reasoning-Engine" target="_blank" rel="noopener" title="github.com" class="md-social__link">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M173.9 397.4c0 2-2.3 3.6-5.2 3.6-3.3.3-5.6-1.3-5.6-3.6 0-2 2.3-3.6 5.2-3.6 3-.3 5.6 1.3 5.6 3.6m-31.1-4.5c-.7 2 1.3 4.3 4.3 4.9 2.6 1 5.6 0 6.2-2s-1.3-4.3-4.3-5.2c-2.6-.7-5.5.3-6.2 2.3m44.2-1.7c-2.9.7-4.9 2.6-4.6 4.9.3 2 2.9 3.3 5.9 2.6 2.9-.7 4.9-2.6 4.6-4.6-.3-1.9-3-3.2-5.9-2.9M252.8 8C114.1 8 8 113.3 8 252c0 110.9 69.8 205.8 169.5 239.2 12.8 2.3 17.3-5.6 17.3-12.1 0-6.2-.3-40.4-.3-61.4 0 0-70 15-84.7-29.8 0 0-11.4-29.1-27.8-36.6 0 0-22.9-15.7 1.6-15.4 0 0 24.9 2 38.6 25.8 21.9 38.6 58.6 27.5 72.9 20.9 2.3-16 8.8-27.1 16-33.7-55.9-6.2-112.3-14.3-112.3-110.5 0-27.5 7.6-41.3 23.6-58.9-2.6-6.5-11.1-33.3 2.6-67.9 20.9-6.5 69 27 69 27 20-5.6 41.5-8.5 62.8-8.5s42.8 2.9 62.8 8.5c0 0 48.1-33.6 69-27 13.7 34.7 5.2 61.4 2.6 67.9 16 17.7 25.8 31.5 25.8 58.9 0 96.5-58.9 104.2-114.8 110.5 9.2 7.9 17 22.9 17 46.4 0 33.7-.3 75.4-.3 83.6 0 6.5 4.6 14.4 17.3 12.1C436.2 457.8 504 362.9 504 252 504 113.3 391.5 8 252.8 8M105.2 352.9c-1.3 1-1 3.3.7 5.2 1.6 1.6 3.9 2.3 5.2 1 1.3-1 1-3.3-.7-5.2-1.6-1.6-3.9-2.3-5.2-1m-10.8-8.1c-.7 1.3.3 2.9 2.3 3.9 1.6 1 3.6.7 4.3-.7.7-1.3-.3-2.9-2.3-3.9-2-.6-3.6-.3-4.3.7m32.4 35.6c-1.6 1.3-1 4.3 1.3 6.2 2.3 2.3 5.2 2.6 6.5 1 1.3-1.3.7-4.3-1.3-6.2-2.2-2.3-5.2-2.6-6.5-1m-11.4-14.7c-1.6 1-1.6 3.6 0 5.9s4.3 3.3 5.6 2.3c1.6-1.3 1.6-3.9 0-6.2-1.4-2.3-4-3.3-5.6-2"/></svg>
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    
+      
+      
+      <script id="__config" type="application/json">{"annotate": null, "base": "..", "features": ["navigation.tabs", "navigation.sections", "navigation.top", "navigation.footer", "search.highlight", "search.suggest", "content.code.copy", "content.code.annotate", "content.tabs.link"], "search": "../assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": null}</script>
+    
+    
+      <script src="../assets/javascripts/bundle.a5f9d56c.min.js"></script>
+      
+        <script src="../javascripts/mathjax.js"></script>
+      
+        <script src="https://unpkg.com/mathjax@3/es5/tex-mml-chtml.js"></script>
+      
+    
+  </body>
+</html>
