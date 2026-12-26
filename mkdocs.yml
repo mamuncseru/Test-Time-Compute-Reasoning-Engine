@@ -1,0 +1,97 @@
+site_name: Test-Time Compute Reasoning Engine
+site_description: >-
+  Four test-time compute strategies and an adaptive budget controller for a
+  fixed small LLM, benchmarked on held-out GSM8K as accuracy-vs-tokens curves
+  with every prompt, verifier and discarded token charged.
+site_url: https://mamuncseru.github.io/Test-Time-Compute-Reasoning-Engine/
+repo_url: https://github.com/mamuncseru/Test-Time-Compute-Reasoning-Engine
+repo_name: mamuncseru/Test-Time-Compute-Reasoning-Engine
+edit_uri: ""
+copyright: Research project
+
+theme:
+  name: material
+  custom_dir: overrides
+  palette:
+    - scheme: default
+      primary: deep purple
+      accent: purple
+      toggle:
+        icon: material/brightness-7
+        name: Switch to dark mode
+    - scheme: slate
+      primary: deep purple
+      accent: purple
+      toggle:
+        icon: material/brightness-4
+        name: Switch to light mode
+  icon:
+    repo: fontawesome/brands/github
+  features:
+    - navigation.tabs
+    - navigation.sections
+    - navigation.top
+    - navigation.footer
+    - search.highlight
+    - search.suggest
+    - content.code.copy
+    - content.code.annotate
+    - content.tabs.link
+
+markdown_extensions:
+  - admonition
+  - attr_list
+  - def_list
+  - tables
+  - md_in_html
+  - pymdownx.details
+  - pymdownx.highlight:
+      anchor_linenums: true
+  - pymdownx.inlinehilite
+  - pymdownx.snippets
+  - pymdownx.superfences:
+      custom_fences:
+        - name: mermaid
+          class: mermaid
+          format: !!python/name:pymdownx.superfences.fence_code_format
+  - pymdownx.tabbed:
+      alternate_style: true
+  - pymdownx.arithmatex:
+      generic: true
+  - toc:
+      permalink: true
+
+plugins:
+  - search
+
+extra_css:
+  - stylesheets/extra.css
+
+extra_javascript:
+  - javascripts/mathjax.js
+  - https://unpkg.com/mathjax@3/es5/tex-mml-chtml.js
+
+extra:
+  social:
+    - icon: fontawesome/brands/github
+      link: https://github.com/mamuncseru/Test-Time-Compute-Reasoning-Engine
+  generator: false
+
+nav:
+  - Home: index.md
+  - Getting Started: getting-started.md
+  - End-to-End Guide: end-to-end.md
+  - Tutorials:
+      - Overview: tutorials/index.md
+      - "01 · Grading and the token ledger": tutorials/grading-and-ledger.md
+      - "02 · One pool, every strategy": tutorials/shared-pool.md
+      - "03 · How good is the verifier?": tutorials/verifier-quality.md
+      - "04 · Adaptive budgets and beam search": tutorials/adaptive-and-beam.md
+  - Concepts: concepts.md
+  - Guides:
+      - Adding a strategy or verifier: guides/new-strategy.md
+      - Reproducing the benchmark: guides/reproduce.md
+      - Running on a GPU cluster: guides/cluster.md
+  - Results: results.md
+  - Roadmap: roadmap.md
+  - Source ↗: https://github.com/mamuncseru/Test-Time-Compute-Reasoning-Engine

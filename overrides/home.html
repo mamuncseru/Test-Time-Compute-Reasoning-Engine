@@ -1,0 +1,234 @@
+{% extends "main.html" %}
+
+{% block content %}
+<style>
+  /* Landing page only: let the sections run edge to edge. */
+  .md-content__inner { margin: 0 !important; padding: 0 !important; max-width: 100% !important; }
+  .md-content__inner::before { display: none; }
+  .md-main__inner.md-grid { margin-top: 0 !important; max-width: 100% !important; }
+  .md-content { max-width: 100% !important; }
+</style>
+
+{# ══════════════════════════════════════════════════════════════
+   HERO
+══════════════════════════════════════════════════════════════ #}
+<section class="ag-hero">
+  <div class="ag-hero__inner">
+    <div>
+      <span class="ag-badge">Research benchmark</span>
+      <span class="ag-badge">All 7 phases complete</span>
+      <h1>Search instead of parameters,<br><em>priced in tokens.</em></h1>
+      <p class="ag-hero__sub">
+        A fixed Qwen2.5-0.5B model is given more inference compute four ways
+        (single-shot, best-of-N, self-consistency voting, PRM-guided beam
+        search) plus an adaptive controller. Every prompt, verifier and
+        discarded token is charged to one ledger, and each strategy is reported
+        as an accuracy-vs-tokens curve on held-out GSM8K.
+      </p>
+      <div class="ag-hero__actions">
+        <a href="getting-started/" class="ag-btn ag-btn--primary">Get started →</a>
+        <a href="results/" class="ag-btn ag-btn--outline">See the results</a>
+      </div>
+    </div>
+    <div class="ag-hero__code">
+      <div class="ag-window">
+        <div class="ag-window__bar">
+          <span class="ag-window__dot"></span><span class="ag-window__dot"></span><span class="ag-window__dot"></span>
+          <span class="ag-window__title">runs/report.md · 250 held-out GSM8K problems</span>
+        </div>
+<pre><span class="cm"># policy Qwen2.5-0.5B, verifier Qwen2.5-Math-PRM-7B</span>
+<span class="kw">strategy                 N    acc   tokens</span>
+0.5B greedy              1  <span class="bad">0.424</span>      428
+self-consistency        64  <span class="num">0.560</span>   21,358
+weighted vote [logprob] 64  <span class="num">0.588</span>   21,358
+<span class="lo">beam search w4xe4        -  <span class="bad">0.536</span>   21,139</span>1.5B greedy (3x params)  1  0.672      397
+best-of-N [PRM]         16  <span class="ok">0.680</span>   12,655
+<span class="hl">best-of-N [PRM]         64  <span class="ok">0.792</span>   50,250</span>coverage ceiling        64  0.908        -
+
+<span class="cm"># +0.368 over greedy, 95% CI [+0.304, +0.432]</span>
+<span class="cm"># paired bootstrap, p &lt; 0.0001</span></pre>
+      </div>
+    </div>
+  </div>
+</section>
+
+{# ══════════════════════════════════════════════════════════════
+   THE QUESTION
+══════════════════════════════════════════════════════════════ #}
+<section class="ag-section">
+  <div class="ag-section__inner">
+    <div class="ag-section__label">The question</div>
+    <h2>Can a small model plus search beat a bigger model answering once?</h2>
+    <div class="ag-question">
+      Can Qwen2.5-0.5B plus test-time compute beat Qwen2.5-1.5B answering
+      once, and at what token price?
+    </div>
+    <p class="ag-section__desc">
+      Greedy decoding scores 0.424 for the 0.5B model and 0.672 for the 1.5B
+      model on the same 250 held-out problems. Both are plotted in the same
+      units as every search strategy, so the comparison is not rhetorical: the
+      1.5B point either falls inside the 0.5B strategy curves or it does not.
+      It does, at <strong>32&times; the tokens and 294&times; the compute</strong>.
+      If the larger model is available, use it.
+    </p>
+  </div>
+</section>
+
+{# ══════════════════════════════════════════════════════════════
+   DESIGN PRINCIPLES
+══════════════════════════════════════════════════════════════ #}
+<section class="ag-section ag-section--alt">
+  <div class="ag-section__inner">
+    <div class="ag-section__label">Design principles</div>
+    <h2>A benchmark is only as honest as its x-axis</h2>
+    <p class="ag-section__desc">
+      Any strategy wins if it may spend without limit, so "which is most
+      accurate" is not a real question. These choices decide what a token on
+      the x-axis means, and the test suite pins them.
+    </p>
+    <div class="ag-grid">
+      <div class="ag-card">
+        <div class="ag-card__icon">🧾</div>
+        <h3>Every token counts</h3>
+        <p>Prompt, completion, verifier and difficulty-probe tokens all go on
+          one <code>TokenLedger</code>. The backend charges it as a side effect
+          of doing the work, so no strategy can report its own cost.</p>
+      </div>
+      <div class="ag-card">
+        <div class="ag-card__icon">🎲</div>
+        <h3>One pool, identical draws</h3>
+        <p>Samples are generated once and every aggregation rule is evaluated on
+          the same subsets. At equal N, a gap between strategies is the rule,
+          not sampling luck, and comparisons are paired.</p>
+      </div>
+      <div class="ag-card">
+        <div class="ag-card__icon">⚖️</div>
+        <h3>Two currencies</h3>
+        <p>The 7.6B verifier costs about 15.4&times; a 0.49B policy token. Every
+          curve is reported in raw tokens (what an API bills) and in
+          policy-token-equivalents (what the FLOPs cost).</p>
+      </div>
+      <div class="ag-card">
+        <div class="ag-card__icon">🔒</div>
+        <h3>Test is read once</h3>
+        <p>Vote temperatures and the adaptive gain model are fit on a separate
+          train pool. Grading is exact match on a normalised number, with no LLM
+          judge in the scoring loop.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+{# ══════════════════════════════════════════════════════════════
+   FINDINGS
+══════════════════════════════════════════════════════════════ #}
+<section class="ag-section">
+  <div class="ag-section__inner">
+    <div class="ag-section__label">What the numbers say</div>
+    <h2>Search substitutes for parameters, expensively</h2>
+    <p class="ag-section__desc">
+      Held-out GSM8K subset, 250 problems, one seed. Full tables, the verifier
+      ablation and the limitations are on the <a href="results/">results page</a>.
+    </p>
+    <div class="ag-grid">
+      <div class="ag-card">
+        <div class="ag-stat">0.424 <small>→ 0.792</small></div>
+        <h3>Greedy to best-of-64 with a PRM</h3>
+        <p>+0.368 accuracy, paired bootstrap 95% CI [+0.304, +0.432], for 117&times;
+          the tokens. The strongest strategy measured.</p>
+      </div>
+      <div class="ag-card">
+        <div class="ag-stat">0.680 <small>vs 0.672</small></div>
+        <h3>0.5B + search vs 1.5B once</h3>
+        <p>Best-of-16 with the PRM edges past the 3&times; larger model, at 12.7k
+          tokens against 397. The 1.5B model was never given a search budget.</p>
+      </div>
+      <div class="ag-card">
+        <div class="ag-stat">0.908 <small>→ 0.792</small></div>
+        <h3>The verifier is the bottleneck</h3>
+        <p>A correct solution is in the 64-sample pool for 90.8% of problems; the
+          best selection rule recovers 79.2%. The free logprob verifier gets
+          only 0.476.</p>
+      </div>
+      <div class="ag-card">
+        <div class="ag-stat">55% <small>fewer tokens</small></div>
+        <h3>Adaptive allocation</h3>
+        <p>Difficulty-keyed allocation reaches a flat budget's accuracy (0.463 at
+          2.5k tokens vs 5.4k for N=16) by not re-sampling problems whose vote
+          is already decided.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+{# ══════════════════════════════════════════════════════════════
+   TUTORIALS
+══════════════════════════════════════════════════════════════ #}
+<section class="ag-section ag-section--alt">
+  <div class="ag-section__inner">
+    <div class="ag-section__label">Learn by doing</div>
+    <h2>Tutorials</h2>
+    <p class="ag-section__desc">All four run on a laptop CPU against the offline mock backend, in seconds.</p>
+    <div class="ag-grid">
+      <a href="tutorials/grading-and-ledger/" class="ag-tut">
+        <div class="ag-tut__head"><div class="ag-tut__num">Tutorial 01</div><h3>Grading and the token ledger</h3></div>
+        <div class="ag-tut__body">
+          <p>Extract and grade answers, load the splits, and watch a backend
+            charge the ledger for every sample it draws.</p>
+          <div class="ag-tags"><span class="ag-tag">Core</span><span class="ag-tag">CPU</span><span class="ag-tag">10 min</span></div>
+          <span class="ag-tut__link">Read tutorial →</span>
+        </div>
+      </a>
+      <a href="tutorials/shared-pool/" class="ag-tut">
+        <div class="ag-tut__head"><div class="ag-tut__num">Tutorial 02</div><h3>One pool, every strategy</h3></div>
+        <div class="ag-tut__body">
+          <p>Build a sample pool once, apply four aggregation rules to identical
+            draws, and turn them into curves with coverage and paired CIs.</p>
+          <div class="ag-tags"><span class="ag-tag">Strategies</span><span class="ag-tag">CPU</span><span class="ag-tag">15 min</span></div>
+          <span class="ag-tut__link">Read tutorial →</span>
+        </div>
+      </a>
+      <a href="tutorials/verifier-quality/" class="ag-tut">
+        <div class="ag-tut__head"><div class="ag-tut__num">Tutorial 03</div><h3>How good is the verifier?</h3></div>
+        <div class="ag-tut__body">
+          <p>Measure verifier AUC, the oracle ceiling, and what verifier noise and
+            the vote temperature do to best-of-N and weighted voting.</p>
+          <div class="ag-tags"><span class="ag-tag">Verifiers</span><span class="ag-tag">CPU</span><span class="ag-tag">15 min</span></div>
+          <span class="ag-tut__link">Read tutorial →</span>
+        </div>
+      </a>
+      <a href="tutorials/adaptive-and-beam/" class="ag-tut">
+        <div class="ag-tut__head"><div class="ag-tut__num">Tutorial 04</div><h3>Adaptive budgets and beam search</h3></div>
+        <div class="ag-tut__body">
+          <p>Fit a gain model on train, run both adaptive controllers, then run
+            beam search and see where its tokens go.</p>
+          <div class="ag-tags"><span class="ag-tag">Search</span><span class="ag-tag">CPU</span><span class="ag-tag">20 min</span></div>
+          <span class="ag-tut__link">Read tutorial →</span>
+        </div>
+      </a>
+    </div>
+  </div>
+</section>
+
+{# ══════════════════════════════════════════════════════════════
+   QUICK START
+══════════════════════════════════════════════════════════════ #}
+<section class="ag-section">
+  <div class="ag-section__inner">
+    <div class="ag-section__label">Quick start</div>
+    <h2>From clone to first curve in two minutes</h2>
+    <p class="ag-section__desc">The test suite and the mock sweep need no GPU and no model download, only the GSM8K files.</p>
+    <div class="ag-steps">
+      <div class="ag-step"><div class="ag-step__num">01</div><h4>Clone</h4>
+        <p><code>git clone https://github.com/mamuncseru/Test-Time-Compute-Reasoning-Engine</code></p></div>
+      <div class="ag-step"><div class="ag-step__num">02</div><h4>Install + data</h4>
+        <p><code>pip install -r requirements.txt</code> then <code>./scripts/fetch_data.sh</code></p></div>
+      <div class="ag-step"><div class="ag-step__num">03</div><h4>Verify</h4>
+        <p><code>PYTHONPATH=src pytest</code>, 137 tests, CPU only</p></div>
+      <div class="ag-step"><div class="ag-step__num">04</div><h4>Sweep the mock</h4>
+        <p><code>python -m ttc sweep --backend mock --n-problems 60 --n 32</code></p></div>
+    </div>
+    <a href="getting-started/" class="ag-btn ag-btn--primary">Read the full guide →</a>
+  </div>
+</section>
+{% endblock %}

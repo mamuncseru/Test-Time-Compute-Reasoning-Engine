@@ -11,3 +11,12 @@ runs/*/
 *.log
 bench/*.log
 data/*.jsonl
+*.pt
+*.ckpt
+*.bin
+*.safetensors
+*.gguf
+*.onnx
+
+# MkDocs output
+site/
